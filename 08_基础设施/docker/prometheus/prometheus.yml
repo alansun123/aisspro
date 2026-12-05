@@ -1,0 +1,75 @@
+# =============================================================================
+# Prometheus 主配置 —— AISSPRO 本地依赖环境
+#
+# 抓取目标：
+#   - Prometheus 自身
+#   - 依赖服务暴露的 /metrics（PostgreSQL 需额外 exporter，见下方注释）
+#   - 切片 V6 打通后，后端 / AI 服务 / 前端容器的指标端口
+# =============================================================================
+
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+  scrape_timeout: 10s
+  external_labels:
+    env: local
+    project: aisspro
+
+rule_files:
+  - /etc/prometheus/alerts.yml
+
+scrape_configs:
+  # ---- Prometheus 自身 ----
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]
+        labels:
+          service: prometheus
+
+  # ---- Grafana（可选，Grafana 自带 Prometheus 兼容端点） ----
+  - job_name: grafana
+    static_configs:
+      - targets: ["grafana:3000"]
+        labels:
+          service: grafana
+
+  # ---- Elasticsearch 自身指标 ----
+  - job_name: elasticsearch
+    static_configs:
+      - targets: ["elasticsearch:9200"]
+        labels:
+          service: elasticsearch
+
+  # ---- Redis 指标（需 redis_exporter；未部署时该 target 暂时 down，不影响其他 target） ----
+  - job_name: redis
+    static_configs:
+      - targets: ["redis-exporter:9121"]
+        labels:
+          service: redis
+
+  # ---- PostgreSQL 指标（需 postgres_exporter；未部署时该 target 暂时 down） ----
+  - job_name: postgres
+    static_configs:
+      - targets: ["postgres-exporter:9187"]
+        labels:
+          service: postgis
+
+  # ---- MinIO 指标（需 MinIO 自身的 /minio/v2/metrics/cluster 端点） ----
+  - job_name: minio
+    static_configs:
+      - targets: ["minio:9000"]
+        labels:
+          service: minio
+
+  # ---- 应用服务（切片 V6 全栈编排时生效；本机直连用 host.docker.internal） ----
+  - job_name: backend
+    static_configs:
+      - targets: ["backend:8080"]
+        labels:
+          service: backend
+
+  - job_name: ai-service
+    static_configs:
+      - targets: ["ai-service:8000"]
+        labels:
+          service: ai-service

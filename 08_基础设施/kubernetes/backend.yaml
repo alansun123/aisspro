@@ -1,0 +1,195 @@
+# =============================================================================
+# AISSPRO 后端服务 —— K8s 编排（测试环境）
+# ConfigMap + Deployment + Service + HPA
+# =============================================================================
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: backend-config
+  namespace: aisspro
+  labels:
+    app.kubernetes.io/name: backend
+    app.kubernetes.io/part-of: aisspro
+data:
+  SERVER_PORT: "8080"
+  SPRING_PROFILES_ACTIVE: "k8s"
+  POSTGRES_HOST: "postgis"
+  POSTGRES_PORT: "5432"
+  POSTGRES_DB: "aisspro"
+  POSTGRES_USER: "aisspro"
+  REDIS_HOST: "redis"
+  REDIS_PORT: "6379"
+  MINIO_ENDPOINT: "http://minio:9000"
+  MINIO_BUCKET: "aisspro"
+  ELASTICSEARCH_URL: "http://elasticsearch:9200"
+  AI_SERVICE_URL: "http://ai-service:8000"
+  AI_SERVICE_TIMEOUT_SECONDS: "30"
+  MODEL_VERSION: "xgb-loc-v1"
+  JWT_EXPIRE_MINUTES: "120"
+  RATE_LIMIT_REQUESTS_PER_MINUTE: "120"
+  TZ: "Asia/Shanghai"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backend
+  namespace: aisspro
+  labels:
+    app.kubernetes.io/name: backend
+    app.kubernetes.io/part-of: aisspro
+    app.kubernetes.io/version: "0.1.0"
+spec:
+  replicas: 2
+  revisionHistoryLimit: 3
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: backend
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: backend
+        app.kubernetes.io/part-of: aisspro
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8080"
+        prometheus.io/path: "/actuator/prometheus"
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: backend
+          image: aisspro/backend:0.1.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+          envFrom:
+            - configMapRef:
+                name: backend-config
+          env:
+            # 敏感配置来自 Secret（不入库；由 External Secrets / Sealed Secrets 同步）
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: aisspro-secrets
+                  key: postgres-password
+            - name: JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: aisspro-secrets
+                  key: jwt-secret
+            - name: AUTH_USERS
+              valueFrom:
+                secretKeyRef:
+                  name: aisspro-secrets
+                  key: auth-users
+          resources:
+            requests:
+              cpu: 500m
+              memory: 768Mi
+            limits:
+              cpu: "1"
+              memory: 1Gi
+          # 容器日志轮转：防止节点磁盘被日志撑满
+          logging:
+            driver: json-file
+            options:
+              max-size: "10m"
+              max-file: "3"
+          startupProbe:
+            httpGet:
+              path: /actuator/health
+              port: http
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 30
+          livenessProbe:
+            httpGet:
+              path: /actuator/health
+              port: http
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /actuator/health
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend
+  namespace: aisspro
+  labels:
+    app.kubernetes.io/name: backend
+    app.kubernetes.io/part-of: aisspro
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: backend
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+      protocol: TCP
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: backend
+  namespace: aisspro
+  labels:
+    app.kubernetes.io/name: backend
+    app.kubernetes.io/part-of: aisspro
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: backend
+  minReplicas: 2
+  maxReplicas: 6
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70
+    - type: Resource
+      resource:
+        name: memory
+        target:
+          type: Utilization
+          averageUtilization: 80
+  behavior:
+    scaleDown:
+      stabilizationWindowSeconds: 300
+    scaleUp:
+      stabilizationWindowSeconds: 30

@@ -1,0 +1,55 @@
+# =============================================================================
+# AISSPRO Ingress —— 测试环境入口路由
+#
+# 边界说明（硬性）：
+#   - 只在**测试环境**使用，host 为 .local 内网域名，不配置真实域名与证书；
+#   - 证书用 ingress-nginx 的默认自签证书（tls.secretName 指向 Secret），
+#     真实证书签发属「密钥与证书」范畴，须由产品负责人授权后另行处理；
+#   - AI 评分服务**不对外暴露**，只由后端在集群内调用。
+# =============================================================================
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: aisspro-ingress
+  namespace: aisspro
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-body-size: "20m"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "60"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "60"
+    nginx.ingress.kubernetes.io/ssl-redirect: "false"
+    nginx.ingress.kubernetes.io/enable-cors: "false"
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts:
+        - aisspro.test.local
+      secretName: aisspro-ingress-tls
+  rules:
+    - host: aisspro.test.local
+      http:
+        paths:
+          # ---- 前端静态资源 ----
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: frontend
+                port:
+                  name: http
+          # ---- 后端 API ----
+          - path: /api
+            pathType: Prefix
+            backend:
+              service:
+                name: backend
+                port:
+                  name: http
+          # ---- 监控（仅集群内网可访问，由网络策略限制） ----
+          - path: /actuator
+            pathType: Prefix
+            backend:
+              service:
+                name: backend
+                port:
+                  name: http

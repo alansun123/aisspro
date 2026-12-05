@@ -1,0 +1,318 @@
+# =============================================================================
+# AISSPRO Prometheus 告警规则
+#
+# 覆盖范围（按任务要求）：
+#   1. CPU 使用率
+#   2. 内存使用率
+#   3. API 延迟（P95 / P99）
+#   4. API 错误率（5xx 比例）
+#   5. 数据库连接池（HikariCP）
+#
+# 指标来源约定：
+#   - 应用层：后端 Spring Boot Actuator 的 micrometer 指标（需在 application.yml 中
+#     将 management.endpoints.web.exposure.include 增加 prometheus）；
+#   - 容器层：cAdvisor（container_*）、kube-state-metrics（kube_*）；
+#   - 中间件：redis_exporter / postgres_exporter / ES 自身端点。
+#
+# 本文件是**唯一事实来源**：本地 V0 compose 与 K8s 测试环境均挂载同一份规则。
+# =============================================================================
+
+groups:
+  # =======================================================================
+  # 一、资源水位：CPU / 内存
+  # =======================================================================
+  - name: aisspro-resource
+    interval: 30s
+    rules:
+      - alert: AissproHighCpuUsage
+        expr: |
+          (
+            100 * (
+              sum by (namespace, pod) (rate(container_cpu_usage_seconds_total{container!="", container!="POD"}[5m]))
+              / on (namespace, pod) group_left() sum by (namespace, pod) (kube_pod_container_resource_limits{resource="cpu", unit="core"} > 0)
+            )
+          ) > 85
+        for: 10m
+        labels:
+          severity: warning
+          category: resource
+        annotations:
+          summary: "Pod CPU 使用率持续高于 85%"
+          description: "{{ $labels.namespace }}/{{ $labels.pod }} CPU 使用率 {{ $value | printf \"%.1f\" }}%，已持续 10 分钟。"
+          runbook: "08_基础设施/monitoring/README.md#cpu"
+
+      - alert: AissproCriticalCpuUsage
+        expr: |
+          (
+            100 * (
+              sum by (namespace, pod) (rate(container_cpu_usage_seconds_total{container!="", container!="POD"}[5m]))
+              / on (namespace, pod) group_left() sum by (namespace, pod) (kube_pod_container_resource_limits{resource="cpu", unit="core"} > 0)
+            )
+          ) > 95
+        for: 5m
+        labels:
+          severity: critical
+          category: resource
+        annotations:
+          summary: "Pod CPU 使用率高于 95%"
+          description: "{{ $labels.namespace }}/{{ $labels.pod }} CPU 使用率 {{ $value | printf \"%.1f\" }}%，存在被限流/OOM 的风险。"
+
+      - alert: AissproHighMemoryUsage
+        expr: |
+          (
+            sum by (namespace, pod) (container_memory_working_set_bytes{container!="", container!="POD"})
+            / on (namespace, pod) group_left() sum by (namespace, pod) (kube_pod_container_resource_limits{resource="memory"} > 0)
+          ) > 0.90
+        for: 10m
+        labels:
+          severity: warning
+          category: resource
+        annotations:
+          summary: "Pod 内存使用率持续高于 90%"
+          description: "{{ $labels.namespace }}/{{ $labels.pod }} 内存使用率 {{ $value | printf \"%.1f\" }}%，接近 limits，可能触发 OOMKill。"
+
+      - alert: AissproPodMemoryLimitExceeded
+        expr: |
+          container_memory_working_set_bytes{container!="", container!="POD"}
+            > on (namespace, pod) group_left() kube_pod_container_resource_limits{resource="memory"}
+        for: 2m
+        labels:
+          severity: critical
+          category: resource
+        annotations:
+          summary: "容器内存已超过 limits"
+          description: "{{ $labels.namespace }}/{{ $labels.pod }} 工作集内存已超过 limit，容器将被 OOMKill。"
+
+      - alert: AissproNodeDiskSpaceLow
+        expr: |
+          (node_filesystem_avail_bytes{fstype!~"tmpfs|overlay"}
+            / node_filesystem_size_bytes{fstype!~"tmpfs|overlay"}) < 0.15
+        for: 15m
+        labels:
+          severity: warning
+          category: resource
+        annotations:
+          summary: "节点磁盘可用空间低于 15%"
+          description: "{{ $labels.instance }} 磁盘 {{ $labels.mountpoint }} 可用空间不足。"
+
+  # =======================================================================
+  # 二、API 延迟
+  # =======================================================================
+  - name: aisspro-api-latency
+    interval: 30s
+    rules:
+      - alert: AissproApiLatencyP95High
+        expr: |
+          histogram_quantile(
+            0.95,
+            sum by (le, uri) (rate(http_server_requests_seconds_bucket{application="aisspro-backend"}[5m]))
+          ) > 2
+        for: 5m
+        labels:
+          severity: warning
+          category: latency
+        annotations:
+          summary: "后端 API P95 延迟高于 2s"
+          description: "{{ $labels.uri }} 的 P95 延迟为 {{ $value | printf \"%.2f\" }}s，超过验收基线（≤5s）的一半。"
+          runbook: "08_基础设施/monitoring/README.md#latency"
+
+      - alert: AissproApiLatencyP99Critical
+        expr: |
+          histogram_quantile(
+            0.99,
+            sum by (le, uri) (rate(http_server_requests_seconds_bucket{application="aisspro-backend"}[5m]))
+          ) > 5
+        for: 5m
+        labels:
+          severity: critical
+          category: latency
+        annotations:
+          summary: "后端 API P99 延迟高于 5s"
+          description: "{{ $labels.uri }} 的 P99 延迟为 {{ $value | printf \"%.2f\" }}s，已突破合同验收性能基线 ≤5s。"
+          runbook: "08_基础设施/monitoring/README.md#latency"
+
+      - alert: AissproAiServiceLatencyHigh
+        expr: |
+          histogram_quantile(
+            0.95,
+            sum by (le, uri) (rate(http_server_requests_seconds_bucket{application="aisspro-ai"}[5m]))
+          ) > 3
+        for: 5m
+        labels:
+          severity: warning
+          category: latency
+        annotations:
+          summary: "AI 评分服务 P95 延迟高于 3s"
+          description: "{{ $labels.uri }} 的 P95 延迟为 {{ $value | printf \"%.2f\" }}s。AI 服务同步阻塞后端编排链路。"
+
+      - alert: AissproEvaluationTimeout
+        expr: |
+          increase(http_server_requests_seconds_count{application="aisspro-backend", uri=~".*/locations/evaluate", status=~"5.."}[10m]) > 0
+        for: 1m
+        labels:
+          severity: critical
+          category: latency
+        annotations:
+          summary: "选址评估接口出现 5xx"
+          description: "近 10 分钟内 POST /api/v1/locations/evaluate 出现服务端错误，演示链路可能中断。"
+
+  # =======================================================================
+  # 三、API 错误率
+  # =======================================================================
+  - name: aisspro-api-errors
+    interval: 30s
+    rules:
+      - alert: AissproApiErrorRateHigh
+        expr: |
+          (
+            sum by (application) (rate(http_server_requests_seconds_count{application="aisspro-backend", status=~"5.."}[5m]))
+            / on (application) group_left()
+            sum by (application) (rate(http_server_requests_seconds_count{application="aisspro-backend"}[5m]))
+          ) > 0.05
+        for: 5m
+        labels:
+          severity: warning
+          category: error-rate
+        annotations:
+          summary: "后端 5xx 错误率高于 5%"
+          description: "{{ $labels.application }} 错误率 {{ $value | printf \"%.2f\" }}%，已持续 5 分钟。"
+          runbook: "08_基础设施/monitoring/README.md#error-rate"
+
+      - alert: AissproApiErrorRateCritical
+        expr: |
+          (
+            sum by (application) (rate(http_server_requests_seconds_count{application="aisspro-backend", status=~"5.."}[5m]))
+            / on (application) group_left()
+            sum by (application) (rate(http_server_requests_seconds_count{application="aisspro-backend"}[5m]))
+          ) > 0.15
+        for: 3m
+        labels:
+          severity: critical
+          category: error-rate
+        annotations:
+          summary: "后端 5xx 错误率高于 15%"
+          description: "{{ $labels.application }} 错误率 {{ $value | printf \"%.2f\" }}%，服务基本不可用。"
+
+      - alert: AissproAiServiceErrorRateHigh
+        expr: |
+          (
+            sum by (application) (rate(http_server_requests_seconds_count{application="aisspro-ai", status=~"5.."}[5m]))
+            / on (application) group_left()
+            sum by (application) (rate(http_server_requests_seconds_count{application="aisspro-ai"}[5m]))
+          ) > 0.05
+        for: 5m
+        labels:
+          severity: warning
+          category: error-rate
+        annotations:
+          summary: "AI 评分服务 5xx 错误率高于 5%"
+          description: "AI 服务错误率 {{ $value | printf \"%.2f\" }}%。"
+
+  # =======================================================================
+  # 四、数据库连接池（HikariCP）
+  # =======================================================================
+  - name: aisspro-db-pool
+    interval: 30s
+    rules:
+      - alert: AissproDbPoolNearlyExhausted
+        expr: |
+          (
+            hikaricp_connections_active{application="aisspro-backend"}
+            / hikaricp_connections_max{application="aisspro-backend"}
+          ) > 0.80
+        for: 5m
+        labels:
+          severity: warning
+          category: database
+        annotations:
+          summary: "数据库连接池使用率高于 80%"
+          description: "HikariCP 活跃连接 {{ $value | printf \"%.2f\" }}（占上限比例），后端可能出现获取连接排队。"
+          runbook: "08_基础设施/monitoring/README.md#db-pool"
+
+      - alert: AissproDbPoolExhausted
+        expr: |
+          (
+            hikaricp_connections_active{application="aisspro-backend"}
+            / hikaricp_connections_max{application="aisspro-backend"}
+          ) > 0.95
+        for: 3m
+        labels:
+          severity: critical
+          category: database
+        annotations:
+          summary: "数据库连接池接近耗尽"
+          description: "HikariCP 活跃连接占比 {{ $value | printf \"%.2f\" }}，请求将因连接获取超时而失败。"
+
+      - alert: AissproDbPoolAcquireTimeout
+        expr: |
+          increase(hikaricp_connections_acquire_seconds_count{application="aisspro-backend"}[10m]) > 0
+          and
+          sum(rate(hikaricp_connections_acquire_seconds_sum{application="aisspro-backend"}[10m]))
+            / sum(rate(hikaricp_connections_acquire_seconds_count{application="aisspro-backend"}[10m])) > 1
+        for: 5m
+        labels:
+          severity: critical
+          category: database
+        annotations:
+          summary: "数据库连接获取平均耗时超过 1s"
+          description: "连接池获取连接平均耗时过长，数据库侧可能存在慢查询或锁等待。"
+
+      - alert: AissproPostgresDown
+        expr: pg_up == 0
+        for: 2m
+        labels:
+          severity: critical
+          category: database
+        annotations:
+          summary: "PostgreSQL 不可用"
+          description: "postgres_exporter 报告数据库不可用，后端选址链路将整体失败。"
+
+  # =======================================================================
+  # 五、可用性
+  # =======================================================================
+  - name: aisspro-availability
+    interval: 30s
+    rules:
+      - alert: AissproTargetDown
+        expr: up == 0
+        for: 5m
+        labels:
+          severity: critical
+          category: availability
+        annotations:
+          summary: "监控目标不可达"
+          description: "抓取目标 {{ $labels.job }} / {{ $labels.instance }} 已 5 分钟不可达。"
+
+      - alert: AissproPodCrashLooping
+        expr: |
+          increase(kube_pod_container_status_restarts_total{namespace=~"aisspro.*"}[10m]) > 3
+        for: 5m
+        labels:
+          severity: critical
+          category: availability
+        annotations:
+          summary: "Pod 频繁重启"
+          description: "{{ $labels.namespace }}/{{ $labels.pod }} 10 分钟内重启超过 3 次，疑似 CrashLoopBackOff。"
+
+      - alert: AissproDeploymentReplicasUnavailable
+        expr: |
+          kube_deployment_status_replicas_unavailable{namespace=~"aisspro.*"} > 0
+        for: 5m
+        labels:
+          severity: warning
+          category: availability
+        annotations:
+          summary: "Deployment 可用副本不足"
+          description: "{{ $labels.namespace }}/{{ $labels.deployment }} 有 {{ $value }} 个副本不可用。"
+
+      - alert: AissproHpaMaxedOut
+        expr: |
+          kube_horizontalpodautoscaler_status_current_replicas{namespace=~"aisspro.*"}
+            >= kube_horizontalpodautoscaler_spec_max_replicas{namespace=~"aisspro.*"}
+        for: 10m
+        labels:
+          severity: warning
+          category: availability
+        annotations:
+          summary: "HPA 已达副本上限"
+          description: "{{ $labels.namespace }}/{{ $labels.horizontalpodautoscaler }} 已扩到 maxReplicas，需要人工评估上限或优化性能。"

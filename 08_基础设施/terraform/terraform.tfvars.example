@@ -1,0 +1,39 @@
+# =============================================================================
+# Terraform 调用示例（非敏感部分）
+#
+# 用法：cp terraform.tfvars.example terraform.tfvars 后按需修改。
+# **不要把真实敏感值写进本文件并提交** —— 敏感值走 TF_VAR_* 环境变量。
+#
+#   cp terraform.tfvars.example terraform.tfvars
+#   terraform plan -var-file=terraform.tfvars
+# =============================================================================
+
+aws_region   = "cn-shanghai"
+environment  = "test"
+project_name = "aisspro"
+
+vpc_cidr             = "10.60.0.0/16"
+availability_zones   = ["cn-shanghai-2a", "cn-shanghai-2b", "cn-shanghai-2c"]
+
+# 测试环境默认无公网出口
+enable_nat_gateway            = false
+cluster_endpoint_public_access = false
+cluster_endpoint_private_access = true
+
+cluster_version    = "1.31"
+node_instance_types = ["m5.large", "m5a.large"]
+node_min_size      = 2
+node_max_size      = 6
+node_desired_size  = 3
+node_disk_size     = 100
+
+tags = {
+  Owner      = "devops"
+  CostCenter = "aisspro-test"
+}
+
+# ---------- 敏感值：请用环境变量注入，不要写在这里 ----------
+# export TF_VAR_db_password='...'
+# export TF_VAR_jwt_secret='...'
+# export TF_VAR_minio_root_password='...'
+# export TF_VAR_auth_users='admin:$2y$10$...'

@@ -1,0 +1,64 @@
+# =============================================================================
+# AISSPRO 镜像构建上下文裁剪
+#
+# 规则一律用 `**/` 前缀书写，因此对「仓库根」与「各应用目录」两种构建上下文
+# 均正确命中 —— 本文件不依赖 context 取值。
+#
+# 需要显式排除：
+#   1. 大体积产物 —— 避免每次构建都传输数百 MB；
+#   2. 保密材料   —— 01_合同与需求 下为合同正文与附件，绝不能进入构建上下文。
+#
+# BuildKit 特性：`<Dockerfile 名>.dockerignore` 与 Dockerfile 同目录时**优先于**
+# 上下文根的 .dockerignore。本文件放在 08_基础设施/docker/ 下，
+# 无需写入其他 Agent 的专属目录即可生效。
+#
+# 三个 Dockerfile 各用一份同内容的文件：
+#   backend.Dockerfile.dockerignore
+#   ai.Dockerfile.dockerignore
+#   frontend.Dockerfile.dockerignore
+# =============================================================================
+
+# ---- 版本控制与 IDE ----
+.git
+.gitignore
+.github
+.idea
+.vscode
+.DS_Store
+
+# ---- 保密材料：绝不进入构建上下文 ----
+01_合同与需求
+09_交付物
+**/*.docx
+**/*.pdf
+**/*.xlsx
+
+# ---- 构建产物与依赖缓存 ----
+**/node_modules
+**/target
+**/dist
+**/coverage
+**/.venv
+**/venv
+**/env
+**/__pycache__
+**/*.pyc
+**/*.pyo
+**/.pytest_cache
+**/.mypy_cache
+**/.ruff_cache
+**/*.egg-info
+**/.eslintcache
+**/.mvn
+
+# ---- 模型产物：构建期由 models/train.py 重新生成，不带入陈旧版本 ----
+# 注意：**不要忽略 models 目录本身**，否则 COPY models 与构建期训练会失败
+**/models/artifacts
+**/models/__pycache__
+
+# ---- 运行时与临时文件 ----
+**/.env
+**/.env.*
+!**/.env.example
+**/logs
+**/*.log

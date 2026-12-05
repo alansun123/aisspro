@@ -1,0 +1,177 @@
+# =============================================================================
+# AISSPRO 监控接入 —— Prometheus Operator
+#
+# ServiceMonitor：让 Prometheus Operator 自动发现并抓取三个应用服务的指标
+# PrometheusRule：把告警规则挂到集群的 Prometheus 上
+#
+# 规则来源：08_基础设施/monitoring/prometheus/alerts.yml（唯一事实来源）
+# PrometheusRule 需要把该文件转成 CRD 格式，故此处用同样的规则内容内联；
+# 两处内容必须同步修改，或改用 promtool 生成。
+# =============================================================================
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: aisspro-apps
+  namespace: aisspro
+  labels:
+    release: prometheus
+spec:
+  namespaceSelector:
+    matchNames:
+      - aisspro
+  selector:
+    matchLabels:
+      app.kubernetes.io/part-of: aisspro
+  endpoints:
+    - port: http
+      path: /actuator/prometheus
+      interval: 30s
+      scrapeTimeout: 10s
+      relabelings:
+        - sourceLabels: [__meta_kubernetes_pod_name]
+          targetLabel: pod
+        - sourceLabels: [__meta_kubernetes_pod_label_app_kubernetes_io_name]
+          targetLabel: service
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: aisspro-alerts
+  namespace: aisspro
+  labels:
+    release: prometheus
+spec:
+  groups:
+    - name: aisspro-resource
+      interval: 30s
+      rules:
+        - alert: AissproHighCpuUsage
+          expr: |
+            (
+              100 * (
+                sum by (namespace, pod) (rate(container_cpu_usage_seconds_total{container!="", container!="POD"}[5m]))
+                / on (namespace, pod) group_left() sum by (namespace, pod) (kube_pod_container_resource_limits{resource="cpu", unit="core"} > 0)
+              )
+            ) > 85
+          for: 10m
+          labels:
+            severity: warning
+            category: resource
+          annotations:
+            summary: "Pod CPU 使用率持续高于 85%"
+        - alert: AissproHighMemoryUsage
+          expr: |
+            (
+              sum by (namespace, pod) (container_memory_working_set_bytes{container!="", container!="POD"})
+              / on (namespace, pod) group_left() sum by (namespace, pod) (kube_pod_container_resource_limits{resource="memory"} > 0)
+            ) > 0.90
+          for: 10m
+          labels:
+            severity: warning
+            category: resource
+          annotations:
+            summary: "Pod 内存使用率持续高于 90%"
+    - name: aisspro-api-latency
+      interval: 30s
+      rules:
+        - alert: AissproApiLatencyP95High
+          expr: |
+            histogram_quantile(
+              0.95,
+              sum by (le, uri) (rate(http_server_requests_seconds_bucket{application="aisspro-backend"}[5m]))
+            ) > 2
+          for: 5m
+          labels:
+            severity: warning
+            category: latency
+          annotations:
+            summary: "后端 API P95 延迟高于 2s"
+        - alert: AissproApiLatencyP99Critical
+          expr: |
+            histogram_quantile(
+              0.99,
+              sum by (le, uri) (rate(http_server_requests_seconds_bucket{application="aisspro-backend"}[5m]))
+            ) > 5
+          for: 5m
+          labels:
+            severity: critical
+            category: latency
+          annotations:
+            summary: "后端 API P99 延迟高于 5s（突破验收基线）"
+    - name: aisspro-api-errors
+      interval: 30s
+      rules:
+        - alert: AissproApiErrorRateHigh
+          expr: |
+            (
+              sum by (application) (rate(http_server_requests_seconds_count{application="aisspro-backend", status=~"5.."}[5m]))
+              / on (application) group_left()
+              sum by (application) (rate(http_server_requests_seconds_count{application="aisspro-backend"}[5m]))
+            ) > 0.05
+          for: 5m
+          labels:
+            severity: warning
+            category: error-rate
+          annotations:
+            summary: "后端 5xx 错误率高于 5%"
+        - alert: AissproApiErrorRateCritical
+          expr: |
+            (
+              sum by (application) (rate(http_server_requests_seconds_count{application="aisspro-backend", status=~"5.."}[5m]))
+              / on (application) group_left()
+              sum by (application) (rate(http_server_requests_seconds_count{application="aisspro-backend"}[5m]))
+            ) > 0.15
+          for: 3m
+          labels:
+            severity: critical
+            category: error-rate
+          annotations:
+            summary: "后端 5xx 错误率高于 15%"
+    - name: aisspro-db-pool
+      interval: 30s
+      rules:
+        - alert: AissproDbPoolNearlyExhausted
+          expr: |
+            (
+              hikaricp_connections_active{application="aisspro-backend"}
+              / hikaricp_connections_max{application="aisspro-backend"}
+            ) > 0.80
+          for: 5m
+          labels:
+            severity: warning
+            category: database
+          annotations:
+            summary: "数据库连接池使用率高于 80%"
+        - alert: AissproDbPoolExhausted
+          expr: |
+            (
+              hikaricp_connections_active{application="aisspro-backend"}
+              / hikaricp_connections_max{application="aisspro-backend"}
+            ) > 0.95
+          for: 3m
+          labels:
+            severity: critical
+            category: database
+          annotations:
+            summary: "数据库连接池接近耗尽"
+    - name: aisspro-availability
+      interval: 30s
+      rules:
+        - alert: AissproTargetDown
+          expr: up == 0
+          for: 5m
+          labels:
+            severity: critical
+            category: availability
+          annotations:
+            summary: "监控目标不可达"
+        - alert: AissproPodCrashLooping
+          expr: |
+            increase(kube_pod_container_status_restarts_total{namespace="aisspro"}[10m]) > 3
+          for: 5m
+          labels:
+            severity: critical
+            category: availability
+          annotations:
+            summary: "Pod 频繁重启"

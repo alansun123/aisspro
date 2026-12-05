@@ -1,0 +1,58 @@
+# =============================================================================
+# AISSPRO 前端 Nginx server 片段（模板）
+#
+# 由官方 nginx 镜像 entrypoint 做 envsubst 渲染，输出到 /etc/nginx/conf.d/。
+# 只有环境中存在的变量会被替换，nginx 自身的 $host / $request_id 等保持原样。
+#
+# 可参数化变量：
+#   API_UPSTREAM —— 后端上游地址
+#     compose: http://backend:8080
+#     K8s    : http://backend.aisspro.svc.cluster.local:8080
+# =============================================================================
+
+server {
+    listen       80;
+    server_name  _;
+
+    root  /usr/share/nginx/html;
+    index index.html;
+
+    charset utf-8;
+
+    # ---- 容器探活 ----
+    location = /healthz {
+        access_log off;
+        add_header Content-Type text/plain;
+        return 200 "ok\n";
+    }
+
+    # ---- 后端 API 反向代理 ----
+    location /api/ {
+        proxy_pass         ${API_UPSTREAM};
+        proxy_http_version 1.1;
+
+        proxy_set_header Host              $host;
+        proxy_set_header X-Real-IP         $remote_addr;
+        proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Request-Id      $request_id;
+
+        proxy_connect_timeout 10s;
+        proxy_send_timeout    60s;
+        proxy_read_timeout    60s;
+
+        proxy_buffering off;
+    }
+
+    # ---- 前端路由（SPA history 模式） ----
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+
+    # 带哈希的静态资源长缓存
+    location ~* \.(?:js|css|woff2?|ttf|eot|svg|png|jpe?g|gif|ico)$ {
+        expires 30d;
+        add_header Cache-Control "public, immutable";
+        access_log off;
+    }
+}

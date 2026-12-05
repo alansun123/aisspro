@@ -1,0 +1,338 @@
+# =============================================================================
+# AISSPRO 切片 V0 —— 本地依赖环境
+#
+# 范围：PostgreSQL 15 + PostGIS / Redis 7 / MinIO / Elasticsearch 8 / Airflow /
+#       Prometheus / Grafana
+# 不含：后端、AI、前端三个应用（属于切片 V6，见 docker-compose.full.yml）
+#
+# 启动（在 08_基础设施/docker/ 下执行）：
+#   cp .env.example .env && docker compose up -d
+#   docker compose ps
+#
+# 设计约定：
+#   - 镜像全部固定版本号，不使用 latest tag；
+#   - 口令为仅供本地开发的弱口令，经 .env 占位注入，仓库内不出现明文；
+#   - 每个服务带 healthcheck 与命名卷，数据不随容器销毁而丢失；
+#   - 依赖服务之间走容器内网服务名通信，不使用 host.docker.internal。
+# =============================================================================
+
+name: aisspro
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+x-restart: &default-restart
+  restart: unless-stopped
+
+services:
+  # ---------------------------------------------------------------------
+  # PostgreSQL 15 + PostGIS 3.4 —— 业务库 + 空间数据（pois / population_density）
+  # ---------------------------------------------------------------------
+  postgis:
+    image: postgis/postgis:15-3.4
+    <<: *default-restart
+    logging: *default-logging
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-aisspro}
+      POSTGRES_USER: ${POSTGRES_USER:-aisspro}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-dev_only_change_me}
+      PGDATA: /var/lib/postgresql/data/pgdata
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C"
+    ports:
+      - "${POSTGRES_HOST_PORT:-5432}:5432"
+    volumes:
+      - postgis-data:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready -U "${POSTGRES_USER:-aisspro}" -d "${POSTGRES_DB:-aisspro}"
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    networks:
+      - aisspro-net
+
+  # ---------------------------------------------------------------------
+  # Redis 7 —— 缓存 / 会话 / 限流计数（评审问题 3、14）
+  # ---------------------------------------------------------------------
+  redis:
+    image: redis:7.4-alpine
+    <<: *default-restart
+    logging: *default-logging
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+    command:
+      - sh
+      - -c
+      - |
+        if [ -n "$$REDIS_PASSWORD" ]; then
+          exec redis-server --appendonly yes --requirepass "$$REDIS_PASSWORD"
+        else
+          exec redis-server --appendonly yes
+        fi
+    ports:
+      - "${REDIS_HOST_PORT:-6379}:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          if [ -n "$$REDIS_PASSWORD" ]; then
+            redis-cli -a "$$REDIS_PASSWORD" ping | grep -q PONG;
+          else
+            redis-cli ping | grep -q PONG;
+          fi
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    networks:
+      - aisspro-net
+
+  # ---------------------------------------------------------------------
+  # MinIO 兼容对象存储（S3 协议）—— 端口/环境变量/控制台与 MinIO 完全一致
+  #
+  # 重要背景（2026-12-05 实测确认）：
+  #   MinIO 开源社区版已停止维护并归档 —— 官方仓库 2026-04-25 被 archive，
+  #   Docker Hub 的 minio/minio 与 minio/mc 镜像已下架（匿名拉取返回
+  #   "pull access denied / repository does not exist"），官方二进制下载
+  #   (dl.min.io) 返回 HTTP 410 Gone。
+  #   本地开发/CI 改用 Silo —— PGSTY 维护的 MinIO 服务端 fork，AGPLv3，
+  #   与 MinIO 同源：同样的 MINIO_ROOT_USER/MINIO_ROOT_PASSWORD 环境变量、
+  #   同样的 9000/9001 端口、同样的 /minio/health/live 探活路径、
+  #   同样的 mc 客户端与 S3 API，现有业务代码零改动。
+  #   若需切回官方 MinIO：改 .env 的 MINIO_IMAGE 即可（需具备镜像拉取权限）。
+  # ---------------------------------------------------------------------
+  minio:
+    image: ${MINIO_IMAGE:-pgsty/silo:RELEASE.2026-11-12T00-00-00Z}
+    <<: *default-restart
+    logging: *default-logging
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minioadmin}
+    command: server /data --console-address ":9001"
+    ports:
+      - "${MINIO_HOST_PORT:-9000}:9000"
+      - "${MINIO_CONSOLE_HOST_PORT:-9001}:9001"
+    volumes:
+      - minio-data:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 20s
+    networks:
+      - aisspro-net
+
+  # ---------------------------------------------------------------------
+  # Elasticsearch 8 —— POI 检索 / 地理聚合
+  # ---------------------------------------------------------------------
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.17.3
+    <<: *default-restart
+    logging: *default-logging
+    environment:
+      discovery.type: single-node
+      bootstrap.memory_lock: "false"
+      xpack.security.enabled: "false"
+      xpack.security.enrollment.enabled: "false"
+      ES_JAVA_OPTS: ${ES_JAVA_OPTS:--Xms1g -Xmx1g}
+      cluster.name: aisspro-es
+    ulimits:
+      memlock:
+        soft: -1
+        hard: -1
+      nofile:
+        soft: 65536
+        hard: 65536
+    ports:
+      - "${ELASTICSEARCH_HOST_PORT:-9200}:9200"
+    volumes:
+      - es-data:/usr/share/elasticsearch/data
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - curl -fsS "http://localhost:9200/_cluster/health?wait_for_status=yellow&timeout=5s" >/dev/null || exit 1
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 60s
+    networks:
+      - aisspro-net
+
+  # ---------------------------------------------------------------------
+  # Airflow 元数据库 —— 与业务库物理隔离，避免 Flyway 与 Airflow 表互相干扰
+  # ---------------------------------------------------------------------
+  airflow-postgres:
+    image: postgres:15-alpine
+    <<: *default-restart
+    logging: *default-logging
+    environment:
+      POSTGRES_DB: ${AIRFLOW_DB:-airflow}
+      POSTGRES_USER: ${AIRFLOW_DB_USER:-airflow}
+      POSTGRES_PASSWORD: ${AIRFLOW_DB_PASSWORD:-dev_only_change_me}
+      PGDATA: /var/lib/postgresql/data/pgdata
+    volumes:
+      - airflow-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready -U "${AIRFLOW_DB_USER:-airflow}" -d "${AIRFLOW_DB:-airflow}"
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    networks:
+      - aisspro-net
+
+  # ---------------------------------------------------------------------
+  # Airflow —— 数据 ETL 调度（A4 DataEngineer 的 DAG 运行环境）
+  # 首次启动由 airflow-init 完成元数据迁移与管理员创建，再放行 webserver
+  # ---------------------------------------------------------------------
+  airflow-init:
+    image: apache/airflow:2.10.5-python3.12
+    restart: "no"
+    logging: *default-logging
+    environment: &airflow-env
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://${AIRFLOW_DB_USER:-airflow}:${AIRFLOW_DB_PASSWORD:-dev_only_change_me}@airflow-postgres:5432/${AIRFLOW_DB:-airflow}
+      AIRFLOW__CORE__EXECUTOR: LocalExecutor
+      AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+      AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "true"
+      AIRFLOW__CORE__FERNET_KEY: ${AIRFLOW_FERNET_KEY:-dev_only_change_me_fernet_key}
+      AIRFLOW__WEBSERVER__SECRET_KEY: ${AIRFLOW_SECRET_KEY:-dev_only_change_me_webserver}
+      AIRFLOW__WEBSERVER__EXPOSE_CONFIG: "true"
+      AIRFLOW__SCHEDULER__MIN_FILE_PROCESS_INTERVAL: 30
+      AIRFLOW__API__AUTH_BACKENDS: airflow.api.auth.backend.session
+      TZ: ${TZ:-Asia/Shanghai}
+    depends_on:
+      airflow-postgres:
+        condition: service_healthy
+    command:
+      - bash
+      - -c
+      - |
+        airflow db migrate
+        airflow users create \
+          --username "${AIRFLOW_ADMIN_USER:-admin}" \
+          --password "${AIRFLOW_ADMIN_PASSWORD:-dev_only_change_me}" \
+          --firstname AISSPRO --lastname Admin \
+          --role Admin \
+          --email dev@example.local || true
+    networks:
+      - aisspro-net
+
+  airflow-webserver:
+    image: apache/airflow:2.10.5-python3.12
+    <<: *default-restart
+    logging: *default-logging
+    environment:
+      <<: *airflow-env
+    ports:
+      - "${AIRFLOW_HOST_PORT:-8081}:8080"
+    # Airflow 2.10 官方镜像 CMD 为空，必须显式给出子命令
+    command: ["webserver", "--port", "8080"]
+    volumes:
+      - airflow-logs:/opt/airflow/logs
+    depends_on:
+      airflow-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/api/v1/health >/dev/null || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 40s
+    networks:
+      - aisspro-net
+
+  # ---------------------------------------------------------------------
+  # Prometheus —— 指标采集（切片 V0 只采集依赖服务自身指标，
+  # 应用指标 target 在切片 V6 打通后由 K8s ServiceMonitor 补充）
+  # ---------------------------------------------------------------------
+  prometheus:
+    image: prom/prometheus:v3.1.0
+    <<: *default-restart
+    logging: *default-logging
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=15d
+      - --web.enable-lifecycle
+    ports:
+      - "${PROMETHEUS_HOST_PORT:-9090}:9090"
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      # 告警规则唯一事实来源在 monitoring/ 下，本地与 K8s 环境挂载同一份
+      - ../monitoring/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prometheus-data:/prometheus
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://localhost:9090/-/healthy || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    networks:
+      - aisspro-net
+
+  # ---------------------------------------------------------------------
+  # Grafana —— 可视化与仪表盘
+  # ---------------------------------------------------------------------
+  grafana:
+    image: grafana/grafana:11.4.0
+    <<: *default-restart
+    logging: *default-logging
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-dev_only_change_me}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_INSTALL_PLUGINS: ""
+      TZ: ${TZ:-Asia/Shanghai}
+    ports:
+      - "${GRAFANA_HOST_PORT:-3000}:3000"
+    volumes:
+      - grafana-data:/var/lib/grafana
+    depends_on:
+      prometheus:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:3000/api/health >/dev/null || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    networks:
+      - aisspro-net
+
+# =============================================================================
+# 命名卷 —— 数据持久化，docker compose down 保留，down -v 删除
+# =============================================================================
+volumes:
+  postgis-data:
+    name: aisspro-postgis-data
+  redis-data:
+    name: aisspro-redis-data
+  minio-data:
+    name: aisspro-minio-data
+  es-data:
+    name: aisspro-es-data
+  airflow-postgres-data:
+    name: aisspro-airflow-postgres-data
+  airflow-logs:
+    name: aisspro-airflow-logs
+  prometheus-data:
+    name: aisspro-prometheus-data
+  grafana-data:
+    name: aisspro-grafana-data
+
+networks:
+  aisspro-net:
+    name: aisspro-net
+    driver: bridge

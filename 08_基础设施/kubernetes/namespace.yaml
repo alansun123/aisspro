@@ -1,0 +1,13 @@
+# =============================================================================
+# AISSPRO K8s 命名空间（测试环境）
+# =============================================================================
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: aisspro
+  labels:
+    app.kubernetes.io/part-of: aisspro
+    environment: test
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/warn: restricted

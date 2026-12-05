@@ -1,0 +1,368 @@
+# =============================================================================
+# AISSPRO CI 流水线（切片 V6 · A6 DevOps 维护）
+#
+# 阶段顺序：Lint → 单元测试 → 集成测试 → 构建镜像
+#
+# 触发条件：
+#   - push 到 develop / main
+#   - pull_request 指向 develop / main
+#   - 手动触发（workflow_dispatch）
+#
+# 凭据策略（重要）：
+#   - 仓库内**不出现任何密钥**，全部走 GitHub Actions Secrets；
+#   - 镜像**只构建不推送**：推送属「对外发布」，须由 Chief 决策后另行开启，
+#     因此 push 步骤在未配置 CR_PAT 时自动跳过，不会因缺凭据而失败；
+#   - 集成测试用的数据库口令是**仅限 CI 的一次性弱口令**，写在 workflow 的
+#     env 中，不是任何配置文件里的长期明文密钥。
+#
+# 依赖策略：
+#   - Java 步骤一律使用 maven:3.9-eclipse-temurin-17 容器（CI 不装 JDK）
+#   - Python 步骤使用 3.12；前端使用 Node 22 + pnpm
+# =============================================================================
+
+name: AISSPRO CI
+
+on:
+  push:
+    branches: [develop, main]
+  pull_request:
+    branches: [develop, main]
+  workflow_dispatch:
+    inputs:
+      skip_integration:
+        description: "跳过集成测试"
+        type: boolean
+        default: false
+
+# 同一分支的新推送取消上一次未完成的运行
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  TZ: Asia/Shanghai
+  # 版本号随运行号派生，禁止 latest（发布模型：Chief 为唯一推送者）
+  IMAGE_TAG: 0.1.0-${{ github.run_number }}
+
+jobs:
+  # =======================================================================
+  # 阶段 1：Lint —— 前端 / 后端 / AI 三端静态检查
+  # =======================================================================
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      # ---- 前端：ESLint + Prettier ----
+      - name: 前端 ESLint
+        working-directory: 03_前端项目
+        run: |
+          corepack enable
+          corepack prepare pnpm@10.30.1 --activate
+          pnpm install --frozen-lockfile
+          pnpm lint
+          pnpm format:check
+
+      # ---- 后端：编译期静态检查（maven 容器，不装 JDK） ----
+      - name: 后端编译与规范检查
+        working-directory: 04_后端项目
+        run: |
+          docker run --rm \
+            -v "$PWD":/w -w /w \
+            -e MAVEN_CONFIG=/tmp/.m2 \
+            maven:3.9-eclipse-temurin-17 \
+            mvn -B -q verify -DskipTests
+
+      # ---- AI：Black + isort + flake8 ----
+      - name: AI 代码风格检查
+        working-directory: 05_AI模型项目
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install black isort flake8
+          python -m black --check src tests models
+          python -m isort --check-only src tests models
+          python -m flake8 src tests models --max-line-length=100
+
+  # =======================================================================
+  # 阶段 2：单元测试
+  # =======================================================================
+  unit-test:
+    name: Unit Test
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 后端单元测试（maven 容器）
+        working-directory: 04_后端项目
+        run: |
+          docker run --rm \
+            -v "$PWD":/w -w /w \
+            -e MAVEN_CONFIG=/tmp/.m2 \
+            maven:3.9-eclipse-temurin-17 \
+            mvn -B test
+
+      - name: 前端单元测试
+        working-directory: 03_前端项目
+        run: |
+          corepack enable
+          corepack prepare pnpm@10.30.1 --activate
+          pnpm install --frozen-lockfile
+          pnpm test
+
+      - name: AI 单元测试
+        working-directory: 05_AI模型项目
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+          python -m pytest tests -v --tb=short
+
+      - name: 数据工程单元测试
+        working-directory: 06_数据工程
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install pytest pytest-cov
+          python -m pytest tests -v --tb=short
+
+  # =======================================================================
+  # 阶段 3：集成测试 —— 起 PostGIS + Redis 服务容器
+  # =======================================================================
+  integration-test:
+    name: Integration Test
+    needs: unit-test
+    if: ${{ !inputs.skip_integration }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgis:
+        image: postgis/postgis:15-3.4
+        env:
+          POSTGRES_DB: aisspro_test
+          POSTGRES_USER: aisspro
+          POSTGRES_PASSWORD: ci_only_ephemeral_pw
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U aisspro -d aisspro_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:7.4-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      POSTGRES_HOST: localhost
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: aisspro_test
+      POSTGRES_USER: aisspro
+      POSTGRES_PASSWORD: ci_only_ephemeral_pw
+      REDIS_HOST: localhost
+      REDIS_PORT: 6379
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: PostGIS 可用性校验
+        run: |
+          docker run --rm --network host \
+            -e PGPASSWORD=ci_only_ephemeral_pw \
+            postgis/postgis:15-3.4 \
+            psql -h localhost -U aisspro -d aisspro_test \
+              -c "SELECT postgis_version();" \
+              -c "SELECT extname FROM pg_extension;"
+
+      - name: Redis 可用性校验
+        run: |
+          docker run --rm --network host redis:7.4-alpine redis-cli -h localhost ping
+
+      - name: 后端集成测试（Flyway 迁移 + Repository）
+        working-directory: 04_后端项目
+        run: |
+          docker run --rm \
+            -v "$PWD":/w -w /w \
+            --network host \
+            -e POSTGRES_HOST=localhost -e POSTGRES_PORT=5432 \
+            -e POSTGRES_DB=aisspro_test -e POSTGRES_USER=aisspro \
+            -e POSTGRES_PASSWORD=ci_only_ephemeral_pw \
+            maven:3.9-eclipse-temurin-17 \
+            mvn -B verify
+
+      - name: 数据工程集成测试
+        working-directory: 06_数据工程
+        env:
+          POSTGRES_HOST: localhost
+          POSTGRES_PORT: 5432
+          POSTGRES_DB: aisspro_test
+          POSTGRES_USER: aisspro
+          POSTGRES_PASSWORD: ci_only_ephemeral_pw
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt pytest
+          python -m pytest tests -v --tb=short -m integration
+
+  # =======================================================================
+  # 阶段 4：构建镜像（只构建不推送）
+  # =======================================================================
+  build-images:
+    name: Build Images
+    needs: [lint, unit-test]
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 设置 Buildx
+        uses: docker/setup-buildx-action@v3
+
+      # ---- 后端镜像 ----
+      - name: 构建后端镜像
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: 08_基础设施/docker/backend.Dockerfile
+          push: false
+          tags: aisspro/backend:${{ env.IMAGE_TAG }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      # ---- AI 镜像（构建期训练模型，约 30 秒） ----
+      - name: 构建 AI 镜像
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: 08_基础设施/docker/ai.Dockerfile
+          push: false
+          tags: aisspro/ai:${{ env.IMAGE_TAG }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      # ---- 前端镜像 ----
+      - name: 构建前端镜像
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: 08_基础设施/docker/frontend.Dockerfile
+          push: false
+          tags: aisspro/frontend:${{ env.IMAGE_TAG }}
+          build-args: |
+            VITE_API_BASE_URL=/api/v1
+            VITE_MAPBOX_TOKEN=${{ secrets.VITE_MAPBOX_TOKEN }}
+            VITE_AMAP_KEY=${{ secrets.VITE_AMAP_KEY }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      # ---- 推送（仅当配置了仓库凭据时才执行；属对外发布，默认关闭） ----
+      - name: 登录镜像仓库
+        if: ${{ secrets.CR_PAT != '' }}
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.CR_PAT }}
+
+      - name: 推送后端镜像
+        if: ${{ secrets.CR_PAT != '' }}
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: 08_基础设施/docker/backend.Dockerfile
+          push: true
+          tags: |
+            ghcr.io/${{ github.repository }}/backend:${{ env.IMAGE_TAG }}
+            ghcr.io/${{ github.repository }}/backend:${{ github.sha }}
+          cache-from: type=gha
+
+      - name: 推送 AI 镜像
+        if: ${{ secrets.CR_PAT != '' }}
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: 08_基础设施/docker/ai.Dockerfile
+          push: true
+          tags: |
+            ghcr.io/${{ github.repository }}/ai:${{ env.IMAGE_TAG }}
+            ghcr.io/${{ github.repository }}/ai:${{ github.sha }}
+          cache-from: type=gha
+
+      - name: 推送前端镜像
+        if: ${{ secrets.CR_PAT != '' }}
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: 08_基础设施/docker/frontend.Dockerfile
+          push: true
+          tags: |
+            ghcr.io/${{ github.repository }}/frontend:${{ env.IMAGE_TAG }}
+            ghcr.io/${{ github.repository }}/frontend:${{ github.sha }}
+          build-args: |
+            VITE_API_BASE_URL=/api/v1
+            VITE_MAPBOX_TOKEN=${{ secrets.VITE_MAPBOX_TOKEN }}
+            VITE_AMAP_KEY=${{ secrets.VITE_AMAP_KEY }}
+          cache-from: type=gha
+
+  # =======================================================================
+  # 阶段 5：镜像自检 —— 非 root / 含 healthcheck / 无明文密钥
+  # =======================================================================
+  image-audit:
+    name: Image Audit
+    needs: build-images
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 构建供审计的镜像
+        run: |
+          docker build -f 08_基础设施/docker/backend.Dockerfile  -t aisspro/backend:audit .
+          docker build -f 08_基础设施/docker/ai.Dockerfile       -t aisspro/ai:audit       .
+          docker build -f 08_基础设施/docker/frontend.Dockerfile -t aisspro/frontend:audit .
+
+      - name: 校验非 root 与 healthcheck
+        run: |
+          set -euo pipefail
+          for img in aisspro/backend:audit aisspro/ai:audit aisspro/frontend:audit; do
+            user=$(docker image inspect "$img" --format '{{.Config.User}}')
+            echo "== $img  user='$user'"
+            if [ -z "$user" ] || [ "$user" = "root" ] || [ "$user" = "0" ]; then
+              echo "::error::$img 以 root 运行，不符合非 root 要求"
+              exit 1
+            fi
+            hc=$(docker image inspect "$img" --format '{{if .Config.Healthcheck}}{{.Config.Healthcheck.Test}}{{else}}NONE{{end}}')
+            echo "   healthcheck=$hc"
+            if [ "$hc" = "NONE" ]; then
+              echo "::error::$img 缺少 healthcheck"
+              exit 1
+            fi
+          done
+
+      - name: 校验镜像内不含明文密钥
+        run: |
+          set -euo pipefail
+          for img in aisspro/backend:audit aisspro/ai:audit aisspro/frontend:audit; do
+            hit=$(docker run --rm --entrypoint sh "$img" -c \
+              'grep -rIlE "(AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY-----|ghp_[A-Za-z0-9]{36})" /app /etc /usr/share/nginx 2>/dev/null | head -1' \
+              || true)
+            if [ -n "$hit" ]; then
+              echo "::error::$img 内疑似存在明文密钥：$hit"
+              exit 1
+            fi
+          done
+          echo "镜像密钥扫描通过"
