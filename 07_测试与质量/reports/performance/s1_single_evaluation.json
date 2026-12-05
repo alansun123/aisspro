@@ -1,0 +1,13 @@
+{
+  "scenario": "S1 单次选址评估",
+  "sla_seconds": 5.0,
+  "requests": 15,
+  "errors": 0,
+  "error_rate": 0.0,
+  "min_ms": 67.2,
+  "mean_ms": 90.2,
+  "p50_ms": 75.8,
+  "p95_ms": 90.8,
+  "p99_ms": 292.0,
+  "max_ms": 292.0
+}

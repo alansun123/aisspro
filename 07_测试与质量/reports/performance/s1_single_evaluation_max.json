@@ -1,0 +1,12 @@
+{
+  "scenario": "S1 单次评估（最差）",
+  "requests": 10,
+  "errors": 0,
+  "error_rate": 0.0,
+  "min_ms": 60.6,
+  "mean_ms": 65.5,
+  "p50_ms": 63.5,
+  "p95_ms": 73.8,
+  "p99_ms": 73.8,
+  "max_ms": 73.8
+}

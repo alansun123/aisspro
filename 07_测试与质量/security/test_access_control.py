@@ -63,14 +63,23 @@ def test_authorization_header_cannot_be_bypassed_with_empty_value(backend_client
 def test_authorization_cannot_be_bypassed_with_whitespace_token(backend_client, require_local_backend) -> None:
     """断言：仅含空格的令牌不能绕过鉴权。
 
+    ``"Bearer    "`` 带尾随空白会被 httpx **客户端侧**拒绝（请求到不了服务端），
+    故用裸 socket 原样发出，测服务端对畸形鉴权头的真实行为。
+
     Args:
         backend_client: 后端客户端。
         require_local_backend: 本地环境守卫。
     """
-    response = backend_client.post(
-        EVALUATE_PATH, json=evaluate_request(), headers={"Authorization": "Bearer    "}
+    import json
+
+    from factories.auth_factory import raw_request_with_authorization_header
+    from qa_env import BACKEND_URL
+
+    status, body = raw_request_with_authorization_header(
+        BACKEND_URL, EVALUATE_PATH, "Bearer    ", method="POST", json_body=evaluate_request()
     )
-    assert response.status_code == 401, response.text
+    assert status == 401, body
+    assert json.loads(body)["code"] == 3001, body
 
 
 def test_plan_list_requires_authentication(backend_client, require_local_backend) -> None:
@@ -124,7 +133,7 @@ def test_cross_user_resource_access_returns_3002(backend_client, require_local_b
     """
     import os
 
-    from conftest import TEST_PASSWORD, TEST_USERNAME
+    from qa_env import TEST_PASSWORD, TEST_USERNAME
 
     owner = backend_client.post(
         "/api/v1/auth/login", json={"username": TEST_USERNAME, "password": TEST_PASSWORD}

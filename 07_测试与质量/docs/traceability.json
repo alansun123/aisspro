@@ -234,6 +234,15 @@
         "integration/test_location_crud.py::test_location_detail_field_set_matches_frozen_contract",
         "integration/test_location_crud.py::test_create_location_rejects_brand_type_outside_enum"
       ]
+    },
+    {
+      "id": "AC-22",
+      "slice": "契约一致性",
+      "desc": "前端维度常量 DIMENSION_CODES 顺序与冻结契约一致（D-005 回归防线）",
+      "tests": [
+        "contract/test_frontend_contract_alignment.py::test_frontend_declares_dimension_codes_constant",
+        "contract/test_frontend_contract_alignment.py::test_frontend_dimension_codes_order_matches_frozen_contract"
+      ]
     }
   ],
   "review_issues": [

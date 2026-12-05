@@ -10,8 +10,10 @@ import base64
 import hashlib
 import hmac
 import json
+import socket
 import time
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional, Tuple
+from urllib.parse import urlparse
 
 #: 本地测试密钥（≥32 字节，HS256 要求）；生产密钥由环境变量注入，测试不接触生产凭据
 LOCAL_TEST_SECRET = "aisspro-qa-local-only-test-secret-key-0123456789"
@@ -162,6 +164,91 @@ def login_with_roles(client, username: str, password: str) -> Dict[str, Any]:
         "roles": list(data.get("roles") or []),
         "status_code": response.status_code,
     }
+
+
+def _decode_chunked(body: str) -> str:
+    """解码 chunked 响应体。
+
+    Args:
+        body: 原始响应体。
+
+    Returns:
+        解码后的文本。
+    """
+    decoded: List[str] = []
+    remainder = body
+    while remainder:
+        header, sep, rest = remainder.partition("\r\n")
+        if not sep:
+            break
+        try:
+            size = int(header.split(";")[0].strip(), 16)
+        except ValueError:
+            break
+        if size == 0:
+            break
+        decoded.append(rest[:size])
+        remainder = rest[size + 2:]
+    return "".join(decoded)
+
+
+def raw_request_with_authorization_header(
+    base_url: str,
+    path: str,
+    authorization_value: str,
+    method: str = "GET",
+    json_body: Optional[Any] = None,
+    timeout: float = 15.0,
+) -> Tuple[int, str]:
+    """用**裸 socket** 发送带指定 ``Authorization`` 头值的 HTTP 请求。
+
+    **为什么需要它**：``httpx`` / ``requests`` 会在**客户端侧**拒绝含尾随空白的头值
+    （如 ``"Bearer    "``），直接抛 ``LocalProtocolError`` —— 请求根本到不了服务端，
+    测不出服务端对畸形鉴权头的真实行为。裸 socket 才能原样发出去。
+
+    Args:
+        base_url: 服务根地址。
+        path: 请求路径。
+        authorization_value: ``Authorization`` 头的**原始**值（可含空格）。
+        method: HTTP 方法。
+        json_body: 请求体（会被序列化为 JSON）；``None`` 表示无请求体。
+        timeout: 超时秒数。
+
+    Returns:
+        ``(HTTP 状态码, 响应体文本)``。
+    """
+    parsed = urlparse(base_url)
+    host = parsed.hostname or "127.0.0.1"
+    port = parsed.port or (443 if parsed.scheme == "https" else 80)
+    payload = b"" if json_body is None else json.dumps(json_body).encode("utf-8")
+    head = (
+        f"{method} {path} HTTP/1.1\r\n"
+        f"Host: {host}:{port}\r\n"
+        f"Authorization: {authorization_value}\r\n"
+        "Content-Type: application/json\r\n"
+        f"Content-Length: {len(payload)}\r\n"
+        "Connection: close\r\n\r\n"
+    ).encode("utf-8")
+    with socket.create_connection((host, port), timeout=timeout) as sock:
+        sock.sendall(head + payload)
+        chunks: List[bytes] = []
+        while True:
+            data = sock.recv(65536)
+            if not data:
+                break
+            chunks.append(data)
+    raw = b"".join(chunks).decode("utf-8", errors="ignore")
+    response_head, _, response_body = raw.partition("\r\n\r\n")
+    parts = response_head.split("\r\n")
+    status = 0
+    if parts and len(parts[0].split()) > 1:
+        try:
+            status = int(parts[0].split()[1])
+        except ValueError:
+            status = 0
+    if "transfer-encoding: chunked" in response_head.lower():
+        response_body = _decode_chunked(response_body)
+    return status, response_body
 
 
 #: 安全用例要覆盖的非法令牌集合

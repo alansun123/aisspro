@@ -216,7 +216,7 @@ cd e2e && npx cypress run                             # 端到端
 | 守卫条件 3 | 第 1 层**不执行** `performance/` 用例（`-m "not perf"`），`status=invalid` 守卫只在第 2 层生效 |
 | 守卫条件 4 | 跳过数量须与「环境缺项清单」一致，异常增减须人工确认后方可放行 |
 | 通过判据 | **failed = 0**，且 skip 原因全部可归入上述缺项 |
-| 当前实测 | `95 passed / 75 skipped / 0 failed`（后端 8080 未启动；隔离测试库已能自动 provision，数据库断言真实执行）—— 第 1 层**不受环境阻塞影响** |
+| 当前实测 | `109 passed / 62 skipped / 0 failed`（后端已在线；鉴权用例因测试账号未配置进 `AUTH_USERS` 而 skip，隔离库已能自动 provision、数据库断言真实执行）—— 第 1 层**不受环境阻塞影响** |
 
 ### 10.2 第 2 层 · 里程碑前跑（integration + regression + performance + e2e）
 
@@ -229,7 +229,7 @@ cd e2e && npx cypress run                             # 端到端
 | 守卫条件 2 | `performance/` 命中 `status=invalid`（全部请求失败、无成功样本）→ **fail** 并标记该次运行无效，**不得**引用其耗时/吞吐数字 |
 | 守卫条件 3 | 压测前须以隔离库启动后端，并按 `performance/scenarios.md` 调高限流阈值，避免污染开发库 `aisspro` 与误触 3003 |
 | 通过判据 | 单次评估 p95 ≤ 5 秒；并发 100 用户错误率 ≤ 1% 且 p95 ≤ 15 秒；E2E 核心流程 100% 通过；**failed = 0** |
-| 当前阻塞 | 171 条用例因后端未起（167）与 AI 降级/后端日志场景未配置（4）而 skip，**解阻塞点在第 2 层**，第 1 层不受影响 |
+| 当前阻塞 | 147 条用例因测试账号未配置进后端 `AUTH_USERS`（142）与 AI 降级/后端日志场景未配置（4）、roles 声明未下发（1）而 skip，**解阻塞点在第 2 层**，第 1 层不受影响。当前第 2 层实测 `11 passed / 86 skipped / 0 failed` |
 
 ### 10.3 `qa-test` Job 骨架（供 @DevOps 落入 `.github/workflows/ci.yml`）
 

@@ -421,7 +421,7 @@ AssertionError: 登录请求体缺少 username 字段（后端 LoginRequest 要�
 前端改为以 `DIMENSION_CODES` 顺序**对齐冻结契约**，
 或直接消费 A3 的 `/api/v1/ai/dimensions`（该接口本就是为「避免前端硬编码维度编码」而提供）。
 
-### 修复与复核（2026-12-05 第三轮复核 · 前端已改，待验证）
+### 修复与复核（2026-12-05 第三轮复核 · 前端已改 → **已关闭**）
 
 前端 `03_前端项目/src/types/location.ts` 的 `DIMENSION_CODES` 已实测为：
 
@@ -431,8 +431,19 @@ export const DIMENSION_CODES = ['traffic', 'population', 'rent', 'competition', 
 
 与冻结契约顺序**逐项一致**（原为 `traffic → competition → rent → population → visibility`）。
 
-> **待验证项**：需在后端联调后跑一次前端渲染截图/断言，确认雷达图与贡献度柱状图的实际渲染顺序
-> 与契约一致（静态代码比对已通过，但**未做渲染实测**，故不置为已关闭）。
+**已关闭依据（2026-12-05，QA）**：静态代码比对已升级为**可执行门禁** —— 新增
+`contract/test_frontend_contract_alignment.py`，直接扫描前端源码中的 `DIMENSION_CODES` 声明并断言其**顺序**
+与冻结契约逐项一致（不只比集合，顺序错乱正是本缺陷的表现形式）：
+
+| 用例 | 断言 |
+|---|---|
+| `test_frontend_declares_dimension_codes_constant` | 前端存在 `DIMENSION_CODES` 常量声明（渲染顺序的单一来源）；未声明时按「前置条件不满足」skip，不判缺陷 |
+| `test_frontend_dimension_codes_order_matches_frozen_contract` | 扫描前端源码内**全部** `DIMENSION_CODES` 声明，逐一断言顺序 == `traffic → population → rent → competition → visibility` |
+
+实测：`2 passed`。该用例已登记为验收路径 **AC-22**，后续前端若再调乱顺序，CI 第 1 层（contract）立即报错。
+
+> 残留（非缺陷）：渲染层的**视觉**顺序校验仍需在前端联调后由 E2E 截图复核；当前断言锁住的是**数据源顺序**，
+> 而前端雷达图/贡献度图均按 `code` 映射取值，数据本身不会错位。
 
 ---
 

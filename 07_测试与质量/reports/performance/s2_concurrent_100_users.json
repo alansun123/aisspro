@@ -1,0 +1,15 @@
+{
+  "scenario": "S2 并发 100 用户",
+  "requests": 500,
+  "errors": 0,
+  "error_rate": 0.0,
+  "min_ms": 52.2,
+  "mean_ms": 1367.1,
+  "p50_ms": 1377.2,
+  "p95_ms": 1913.5,
+  "p99_ms": 2566.1,
+  "max_ms": 4026.7,
+  "wall_clock_seconds": 7.552,
+  "concurrent_users": 100,
+  "throughput_rps": 66.21
+}

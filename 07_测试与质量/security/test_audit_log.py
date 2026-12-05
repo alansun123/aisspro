@@ -121,8 +121,20 @@ def test_audit_log_is_written_for_sensitive_operation(backend_client, auth_heade
 
 
 @pytest.mark.skipif(not LOG_FILE, reason="待环境就绪后执行：未设置 AISS_BACKEND_LOG_FILE")
+@pytest.mark.xfail(
+    strict=True,
+    reason=(
+        "缺陷 D-007（**日志脱敏未生效**，已登记）：实测日志文件出现**未脱敏的完整手机号**，"
+        "来自 MyBatis DEBUG 级 SQL 参数日志（local profile 的 "
+        "`com.xiangmeng.locationsystem: DEBUG`）—— "
+        "`LocationMapper.insert ==> Parameters: QA-审计脱敏用例 13812345678(String), ...`。"
+        "该路径绕过了审计切片的脱敏。生产 profile 为 INFO 不受影响，"
+        "但联调 / 测试环境的日志仍含明文个人信息，与合同脱敏条款冲突。"
+        "修复后本用例转为 XPASS 并需移除标记。"
+    ),
+)
 def test_audit_log_masks_sensitive_parameters(backend_client, auth_headers) -> None:
-    """断言：审计日志中的参数已脱敏，不出现完整手机号。
+    """断言：审计日志中不出现未脱敏的完整手机号。
 
     Args:
         backend_client: 后端客户端。
@@ -145,4 +157,43 @@ def test_audit_log_masks_sensitive_parameters(backend_client, auth_headers) -> N
     )
     content = log_path.read_text(encoding="utf-8", errors="ignore")
     assert "13812345678" not in content, "审计日志中出现了未脱敏的完整手机号"
+
+
+@pytest.mark.skipif(not LOG_FILE, reason="待环境就绪后执行：未设置 AISS_BACKEND_LOG_FILE")
+@pytest.mark.xfail(
+    strict=True,
+    reason=(
+        "缺陷 D-007（**审计参数未落字段值**，已登记）：实测 AUDIT 行记录的是 DTO 的 "
+        "`Object.toString()`（`params=...SaveLocationRequest@60030a70`）—— "
+        "`SaveLocationRequest` / `EvaluateLocationRequest` 未实现 `toString()`，"
+        "故 `MaskingUtils.maskText` 对一个哈希串做掩码，**脱敏意图未落地**："
+        "日志里既没有明文参数、也没有脱敏后的参数值。"
+        "需二选一：①给 DTO 实现 `toString()` 让掩码真正作用于字段值；"
+        "②明确「审计不记录参数值」并移除误导性的掩码调用。"
+        "修复后本用例转为 XPASS 并需移除标记。"
+    ),
+)
+def test_audit_log_contains_masked_parameter_values(backend_client, auth_headers) -> None:
+    """断言：审计日志中出现**脱敏后**的参数值（可追溯但不可还原）。
+
+    Args:
+        backend_client: 后端客户端。
+        auth_headers: 鉴权头。
+    """
+    log_path = Path(LOG_FILE)
+    if not log_path.exists():
+        pytest.skip(f"待环境就绪后执行：审计日志文件不存在（{log_path}）")
+
+    backend_client.post(
+        "/api/v1/locations",
+        json={
+            "name": "QA-审计脱敏用例 13812345678",
+            "longitude": 121.4737,
+            "latitude": 31.2304,
+            "brand_type": "餐饮",
+            "budget_per_sqm": 800,
+        },
+        headers=auth_headers,
+    )
+    content = log_path.read_text(encoding="utf-8", errors="ignore")
     assert "138****5678" in content, "审计日志中未找到脱敏后的手机号片段"

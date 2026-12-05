@@ -1,9 +1,9 @@
 {
   "acceptance_case_coverage": {
-    "paths_total": 21,
-    "paths_fully_covered": 21,
-    "cases_total": 87,
-    "cases_covered": 87,
+    "paths_total": 22,
+    "paths_fully_covered": 22,
+    "cases_total": 89,
+    "cases_covered": 89,
     "rate": 1.0,
     "detail": [
       {
@@ -151,6 +151,13 @@
         "desc": "保存方案只接受冻结的 9 字段内属性，评估上下文从 location_scores 读",
         "total": 4,
         "covered": 4,
+        "missing": []
+      },
+      {
+        "id": "AC-22",
+        "desc": "前端维度常量 DIMENSION_CODES 顺序与冻结契约一致（D-005 回归防线）",
+        "total": 2,
+        "covered": 2,
         "missing": []
       }
     ]
@@ -304,11 +311,11 @@
     ]
   },
   "execution_summary": {
-    "passed": 97,
-    "skipped": 171,
+    "passed": 122,
+    "skipped": 147,
     "xfailed": 0,
     "failed": 0,
     "error": 0,
-    "total": 268
+    "total": 269
   }
 }
