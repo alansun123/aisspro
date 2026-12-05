@@ -1,0 +1,6 @@
+{
+  "scenario": "S3 批量 1000 点位",
+  "poi_total": 1339,
+  "poi_query_ms": 9.8,
+  "evaluate_ms": 53.1
+}

@@ -40,7 +40,7 @@
 | 编号 | 问题 | 责任人 | 交付物 | 已实测执行 | 用例覆盖 |
 |---|---|---|---|---|---|
 | R10 | AI 准确率 A/B 测试方法 | QA + AIEngineer | `docs/accuracy-ab-plan.md + ab/run_ab_test.py` | 是 | 1/1 |
-| R11 | 性能测试场景定义 | QA | `performance/scenarios.md + performance/test_performance_sla.py` | 否（待环境就绪） | 5/5 |
+| R11 | 性能测试场景定义 | QA | `performance/scenarios.md + performance/test_performance_sla.py` | 是 | 5/5 |
 | R12 | 回归测试策略 | QA | `regression/ + docs/test-plan.md` | 否（待环境就绪） | 5/5 |
 | R13 | 数据脱敏策略 | Backend + DataEngineer | `security/test_data_masking.py` | 是 | 4/4 |
 | R14 | API 限流防刷 | Backend | `security/test_rate_limit.py` | 否（待环境就绪） | 4/4 |
@@ -70,10 +70,10 @@
 | 指标 | 数量 |
 |---|---|
 | 通过（passed） | 122 |
-| 跳过（skipped，待环境就绪） | 147 |
+| 跳过（skipped，待环境就绪） | 148 |
 | 预期失败（xfailed，已登记缺陷） | 0 |
 | 失败（failed） | 0 |
-| 合计 | 269 |
+| 合计 | 270 |
 
 > 跳过项**不计入通过**。跳过的用例在各自文件中写明了「待环境就绪后执行」的具体条件，
 > 依赖服务就绪后可直接执行，无需改写用例。

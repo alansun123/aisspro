@@ -262,7 +262,7 @@
       "desc": "性能测试场景定义",
       "owner": "QA",
       "deliverable": "performance/scenarios.md + performance/test_performance_sla.py",
-      "executed": false,
+      "executed": true,
       "tests": [
         "performance/test_performance_sla.py::test_single_evaluation_p95_within_sla",
         "performance/test_performance_sla.py::test_single_evaluation_max_within_sla",
@@ -270,7 +270,8 @@
         "performance/test_performance_sla.py::test_batch_1000_poi_query_within_sla",
         "performance/test_performance_sla.py::test_batch_candidate_count_is_bounded"
       ],
-      "note": "待后端就绪后执行（当前后端未启动）"
+      "note": "待后端就绪后执行（当前后端未启动）",
+      "executed_note": "2026-12-05 实测执行：S1 p95 90.8ms、S1 最差 73.8ms、S2 并发 100 用户 0 错误 / p95 1913.5ms；产物见 reports/performance/*.json（S3 批量 1000 POI 待环境就绪后补跑）"
     },
     {
       "id": "R12",

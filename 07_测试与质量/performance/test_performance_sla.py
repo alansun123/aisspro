@@ -308,14 +308,14 @@ def test_batch_1000_poi_query_within_sla(
         sla_single_seconds: SLA 阈值（秒）。
         require_isolated_backend: 隔离库守卫。
     """
-    with backend_client.get(
+    probe = backend_client.get(
         POI_QUERY_PATH,
         params={"longitude": 121.4737, "latitude": 31.2304, "radius_m": 3000, "size": 1},
         headers=auth_headers,
-    ) as probe:
-        if probe.status_code != 200:
-            pytest.skip(f"待环境就绪后执行：POI 查询接口不可用（HTTP {probe.status_code}）")
-        total = (probe.json().get("pagination") or {}).get("total", 0)
+    )
+    if probe.status_code != 200:
+        pytest.skip(f"待环境就绪后执行：POI 查询接口不可用（HTTP {probe.status_code}）")
+    total = (probe.json().get("pagination") or {}).get("total", 0)
 
     if total < batch_poi_count:
         pytest.skip(

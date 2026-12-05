@@ -184,7 +184,7 @@
         "desc": "性能测试场景定义",
         "owner": "QA",
         "deliverable": "performance/scenarios.md + performance/test_performance_sla.py",
-        "executed": false,
+        "executed": true,
         "total": 5,
         "covered": 5,
         "missing": []
@@ -312,10 +312,10 @@
   },
   "execution_summary": {
     "passed": 122,
-    "skipped": 147,
+    "skipped": 148,
     "xfailed": 0,
     "failed": 0,
     "error": 0,
-    "total": 269
+    "total": 270
   }
 }

@@ -4,10 +4,10 @@
   "requests": 15,
   "errors": 0,
   "error_rate": 0.0,
-  "min_ms": 67.2,
-  "mean_ms": 90.2,
-  "p50_ms": 75.8,
-  "p95_ms": 90.8,
-  "p99_ms": 292.0,
-  "max_ms": 292.0
+  "min_ms": 52.6,
+  "mean_ms": 64.6,
+  "p50_ms": 59.7,
+  "p95_ms": 76.2,
+  "p99_ms": 108.4,
+  "max_ms": 108.4
 }

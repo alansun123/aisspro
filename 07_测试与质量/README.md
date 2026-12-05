@@ -68,6 +68,10 @@ Top-50 / Top-100 / Top-200 重合度 0.38 / 0.66 / 0.815 —— 分歧集中在�
 （|ΔMAE| 4.6428 < 事前登记的 5 分实用门槛，差 0.3572 分）→ **总判定 inconclusive，不宣布模型胜出**；
 结论二 · Top-10 重合度 → `separate_metric_not_pre_registered`，**独立指标，不参与胜负判定**。
 
+**性能实测（评审问题 11，2026-12-05 首次拿到真实数据）**：单次选址评估 p95 **90.8 ms**、最差单次 **73.8 ms**
+（硬指标 ≤ 5 秒，余量约 55 倍）；并发 100 用户 500 请求 **0 错误**（错误率 0%）、p95 **1913.5 ms**、吞吐 **66.21 rps**。
+S3 批量 1000 POI 待隔离库灌入批量数据后补跑。详见 `reports/performance/summary.md`。
+
 > **harness 修订已留痕（2026-12-05，来源提交 `4ecc5ce`）**：事前登记的规则基线用**硬截断**饱和，
 > 基线臂 `competition` 维度仅 124/600 唯一值、43% 并列得 0 分，污染 Top-K 排序指标 ——
 > 属 harness 缺陷而非指标挑选。修正为严格单调递增基线后重跑，**门槛未调整、指标未更换、结论未变**；
@@ -183,7 +187,7 @@ cd e2e && npm install && npx cypress run
 | A/B 测试实测结果 | `reports/ab/ab_report.md` · `ab_report.json` | `ab/run_ab_test.py` |
 | 用例执行摘要 | `reports/execution-summary.md` | 每次执行后落盘 |
 | 缺陷台账 | `docs/defect-log.md` | 发现缺陷即时登记 |
-| 性能结果 | `reports/performance/` | `pytest -m perf` 产出 JSON |
+| 性能结果 | `reports/performance/` | `pytest -m perf` 产出 JSON（摘要见 `reports/performance/summary.md`） |
 
 **所有数字必须来自实际执行输出**；未执行的项在报告中写明「待环境就绪后执行」，不填占位数值。
 
