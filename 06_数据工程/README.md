@@ -75,9 +75,40 @@ python scripts/run_quality_checks.py
 export DATABASE_URL="postgresql://aisspro:dev_only_change_me@localhost:5432/aisspro"
 python scripts/load_to_postgis.py --apply-ddl --check-radius 121.4737 31.2304 --radius 500
 
-# 5) 跑测试
+# 5) 跑测试（无外部服务时集成用例 skip）
 pytest tests -q
+
+# 6) 跑集成测试（起一次性 PostGIS + Redis 容器，与 CI 命令一致）
+./scripts/run_integration_tests.sh
 ```
+
+---
+
+## 集成测试（`-m integration`）
+
+集成用例统一带 `integration` marker（已在 `pyproject.toml` 注册），覆盖
+`tests/test_postgis.py`（真实 PostGIS）与 `tests/test_redis_integration.py`（真实 Redis + PostGIS 端到端）。
+
+连接信息解析顺序（`tests/conftest.py`）：
+
+| 服务 | 优先 | 兜底（与 CI job env 同名） |
+|---|---|---|
+| PostGIS | `POSTGIS_TEST_DSN` | `POSTGRES_HOST` / `POSTGRES_PORT` / `POSTGRES_DB` / `POSTGRES_USER` / `POSTGRES_PASSWORD` |
+| Redis | `REDIS_TEST_URL` / `REDIS_URL` | `REDIS_HOST` / `REDIS_PORT` / `REDIS_DB` / `REDIS_PASSWORD` |
+
+**严格模式（禁止空跑）**：
+
+* 显式 `-m integration` 运行时，未配置 PostGIS / Redis 属于配置错误 → 用例**失败**（不 skip）；
+* 显式 `-m integration` 但选中数为 0 → `UsageError` 直接失败（退出码 4）；
+* 默认全量运行（无 `-m`）缺服务则 skip，开发机无数据库也能跑单测。
+
+```bash
+# CI 等价命令
+python -m pytest tests -v --tb=short -m integration
+```
+
+Redis 侧实现为 `src/storage/cache.py` 的 `RadiusQueryCache`（半径查询结果缓存）：
+未配置 Redis / 未装客户端 / 后端故障时自动降级为直通，不影响查询主链路。
 
 ---
 
