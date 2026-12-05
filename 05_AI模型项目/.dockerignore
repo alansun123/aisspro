@@ -1,0 +1,35 @@
+# ======================================================================================
+# Docker 构建上下文排除规则
+#
+# ⚠️ 位置说明（重要）：
+# ai.Dockerfile 的 build context 是 **05_AI模型项目**（ci.yml 里 `context: 05_AI模型项目`），
+# 而 .dockerignore 是从**构建上下文根目录**解析的 —— 因此本文件必须放在
+# `05_AI模型项目/.dockerignore`，且下列规则一律**相对于本目录**书写。
+# 放在仓库根的 .dockerignore 对该 context 不生效。
+#
+# ❗ 不要忽略 models/ 目录本身：
+# ai.Dockerfile 需要 `COPY models` 并在构建期执行 `python models/train.py`
+# 生成模型产物（模型二进制已由 .gitignore 排除，不在仓库里），
+# 忽略整个 models/ 会直接导致构建失败。
+#
+# 补一条：构建期训练产物写入 models/artifacts/，该目录同样不进镜像层。
+# ======================================================================================
+
+# 本地虚拟环境（本机实测 431M）
+.venv/
+venv/
+
+# Python 缓存
+**/__pycache__/
+**/*.pyc
+**/*.pyo
+
+# 训练产物（模型二进制 + 元信息 + 合成数据集，本机实测 1.8M）
+# 构建期由 `python models/train.py` 重新生成，镜像里不应带入陈旧副本
+models/artifacts/
+
+# 测试与工具缓存
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.tmp
