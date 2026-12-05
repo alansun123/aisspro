@@ -1,8 +1,8 @@
 # AISSPRO AI 评分模型 · 评估报告
 
 > **切片**：Sprint 1 垂直切片 MVP · V2（AI 算法）
-> **模型版本**：`xgb-loc-v1`
-> **生成时间**：2026-12-05T04:01:12Z
+> **模型版本**：`xgb-loc-v1`（单一来源 `config.MODEL_VERSION`，见 §8.4 缺陷 D-001）
+> **生成时间**：2026-12-05T05:44:27Z（D-001 修复后重训与复核；训练产物 `trained_at=2026-12-05T05:33:52Z`）
 > **报告人**：A3 AIEngineer
 > **数据来源**：**SYNTHETIC DATA（合成数据）**
 
@@ -245,7 +245,7 @@ curl -s -X POST http://127.0.0.1:8000/api/v1/ai/score \
 ```json
 {
   "model_version": "xgb-loc-v1",
-  "scored_at": "2026-12-05T04:01:49Z",
+  "scored_at": "2026-12-05T05:44:27Z",
   "results": [{
     "location_id": 1,
     "total_score": 50.51,
@@ -269,7 +269,7 @@ curl -s -X POST http://127.0.0.1:8000/api/v1/ai/score \
 ```json
 {
   "model_version": "xgb-loc-v1",
-  "scored_at": "2026-12-05T04:01:49Z",
+  "scored_at": "2026-12-05T05:44:27Z",
   "results": [{
     "location_id": 1,
     "total_score": 47.58,
@@ -384,7 +384,7 @@ LightGBM        0.7837      8.9891    0.9584    0.8825
 ```
 
 ```
-27 passed, 2 warnings in 1.21s
+31 passed, 2 warnings in 1.08s
 ```
 
 ### 7.4 启动服务与冒烟验证
@@ -410,15 +410,18 @@ bash scripts/smoke_test.sh
 ======================================================================
 ```
 
-服务启动日志：
+服务启动日志（D-001 修复后首次复核运行）：
 
 ```
-INFO:     Started server process [27339]
+INFO:     Started server process [74762]
 INFO:     Waiting for application startup.
-2026-12-05 12:01:25,200 INFO [aisspro_ai] 模型加载成功: version=xgb-loc-v1 algorithm=xgboost artifact_dir=.../models/artifacts
+2026-12-05 13:43:44,361 INFO [aisspro_ai] 模型加载成功: version=xgb-loc-v1 algorithm=xgboost artifact_dir=.../models/artifacts
 INFO:     Application startup complete.
-INFO:     Uvicorn running on http://0.0.0.0:8000 (Press CTRL+C to quit)
+INFO:     Uvicorn running on http://0.0.0.0:8010 (Press CTRL+C to quit)
 ```
+
+> 复核实例刻意起在 **8010** 端口，避免打断 8000 端口上的常驻服务；
+> 两个实例的 `/health` 与 `/api/v1/ai/score` 返回的 `model_version` 均为 `xgb-loc-v1`。
 
 ### 7.5 可复现性验证
 
