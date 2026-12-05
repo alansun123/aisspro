@@ -17,8 +17,8 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from aisspro_ai.artifacts import bundle_exists  # noqa: E402
 from aisspro_ai.app import app  # noqa: E402
+from aisspro_ai.artifacts import bundle_exists  # noqa: E402
 from aisspro_ai.features import DIMENSION_CODES  # noqa: E402
 
 CANDIDATE = {
@@ -133,7 +133,9 @@ def test_different_weights_change_total_score(client):
 
 def test_partial_weights_merge_with_defaults(client):
     """只传部分维度时，其余维度应使用默认权重且总和仍为 1.0。"""
-    resp = client.post("/api/v1/ai/score", json={"candidates": [CANDIDATE], "weights": {"rent": 0.5}})
+    resp = client.post(
+        "/api/v1/ai/score", json={"candidates": [CANDIDATE], "weights": {"rent": 0.5}}
+    )
     dims = resp.json()["results"][0]["dimensions"]
     assert abs(sum(d["weight"] for d in dims) - 1.0) < 1e-9
     weights = {d["code"]: d["weight"] for d in dims}
@@ -167,7 +169,9 @@ def test_batch_scoring_preserves_order(client):
 
 def test_negative_weight_returns_400(client):
     """非法权重应返回 400 + 统一错误体。"""
-    resp = client.post("/api/v1/ai/score", json={"candidates": [CANDIDATE], "weights": {"traffic": -1}})
+    resp = client.post(
+        "/api/v1/ai/score", json={"candidates": [CANDIDATE], "weights": {"traffic": -1}}
+    )
     assert resp.status_code == 400
     body = resp.json()
     assert body["code"] == 4001
@@ -176,7 +180,9 @@ def test_negative_weight_returns_400(client):
 
 def test_unknown_weight_code_returns_400(client):
     """未知维度权重应返回 400。"""
-    resp = client.post("/api/v1/ai/score", json={"candidates": [CANDIDATE], "weights": {"foo": 0.5}})
+    resp = client.post(
+        "/api/v1/ai/score", json={"candidates": [CANDIDATE], "weights": {"foo": 0.5}}
+    )
     assert resp.status_code == 400
 
 

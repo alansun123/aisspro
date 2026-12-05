@@ -126,8 +126,7 @@ async def _validation_handler(_: Request, exc: RequestValidationError) -> JSONRe
         HTTP 400 的 JSON 响应。
     """
     details = "; ".join(
-        f"{'.'.join(str(p) for p in err.get('loc', []))}: {err.get('msg')}"
-        for err in exc.errors()
+        f"{'.'.join(str(p) for p in err.get('loc', []))}: {err.get('msg')}" for err in exc.errors()
     )
     return JSONResponse(
         status_code=status.HTTP_400_BAD_REQUEST,

@@ -17,7 +17,7 @@
   与**不可消除的残差**，指标因此具备统计意义而非平凡接近 1.0。
 """
 
-from typing import Dict, List, Optional
+from typing import List, Optional
 
 import numpy as np
 import pandas as pd
@@ -25,10 +25,9 @@ import pandas as pd
 from .features import (
     BRAND_CATEGORIES,
     BRAND_PROFILES,
-    POP_DENSITY_REFERENCE,
     POI_COUNT_REFERENCE,
+    POP_DENSITY_REFERENCE,
     RENT_REFERENCE,
-    UNKNOWN_BRAND_PROFILE,
     haversine_km,
 )
 
@@ -75,9 +74,7 @@ def _saturate(values: np.ndarray, reference: float) -> np.ndarray:
     return np.clip(values, 0.0, reference) / reference
 
 
-def _sample_coordinates(
-    rng: np.random.Generator, n_samples: int
-) -> tuple:
+def _sample_coordinates(rng: np.random.Generator, n_samples: int) -> tuple:
     """采样候选点位坐标，混合商业中心与住宅次中心两种空间结构。
 
     Args:
@@ -165,8 +162,11 @@ def generate_synthetic_dataset(
     poi_count = np.clip(poi_count, 0.0, 1500.0)
 
     # —— 租金：地段溢价 + 人口密度溢价 + 随机扰动 ——
-    rent_per_sqm = 240.0 + 1450.0 * centrality + 0.016 * population_density + rng.normal(
-        0.0, 190.0, size=n_samples
+    rent_per_sqm = (
+        240.0
+        + 1450.0 * centrality
+        + 0.016 * population_density
+        + rng.normal(0.0, 190.0, size=n_samples)
     )
     rent_per_sqm = np.clip(rent_per_sqm, 140.0, 4500.0)
 

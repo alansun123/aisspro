@@ -29,7 +29,7 @@ import argparse
 import json
 import sys
 from pathlib import Path
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List
 
 # 允许直接以 `python models/train.py` 运行，无需先安装包
 _SRC = Path(__file__).resolve().parents[1] / "src"
@@ -37,7 +37,6 @@ if str(_SRC) not in sys.path:
     sys.path.insert(0, str(_SRC))
 
 import numpy as np  # noqa: E402
-import pandas as pd  # noqa: E402
 from sklearn.metrics import (  # noqa: E402
     accuracy_score,
     confusion_matrix,
@@ -161,10 +160,16 @@ def regression_metrics(y_true: np.ndarray, y_pred: np.ndarray) -> Dict[str, floa
     y_pred = np.asarray(y_pred, dtype=float)
     rmse = float(np.sqrt(np.mean((y_true - y_pred) ** 2)))
     mae = float(np.mean(np.abs(y_true - y_pred)))
-    return {"rmse": round(rmse, 4), "mae": round(mae, 4), "r2": round(float(r2_score(y_true, y_pred)), 4)}
+    return {
+        "rmse": round(rmse, 4),
+        "mae": round(mae, 4),
+        "r2": round(float(r2_score(y_true, y_pred)), 4),
+    }
 
 
-def classification_metrics(y_true: np.ndarray, y_pred: np.ndarray, proba: np.ndarray) -> Dict[str, Any]:
+def classification_metrics(
+    y_true: np.ndarray, y_pred: np.ndarray, proba: np.ndarray
+) -> Dict[str, Any]:
     """计算分类指标与混淆矩阵。
 
     Args:
@@ -349,7 +354,9 @@ def main() -> None:
     # —— 2. 划分数据集（先划分索引，再按索引取数据，保证特征与标签严格对齐）——
     x = frame[list(FEATURE_COLUMNS)].to_numpy(dtype=float)
     y_suitable = frame["y_suitable"].to_numpy(dtype=int)
-    targets = {spec.target_column: frame[spec.target_column].to_numpy(dtype=float) for spec in DIMENSIONS}
+    targets = {
+        spec.target_column: frame[spec.target_column].to_numpy(dtype=float) for spec in DIMENSIONS
+    }
 
     idx_all = np.arange(len(frame))
     idx_train, idx_temp = train_test_split(
@@ -392,7 +399,10 @@ def main() -> None:
             pred = model.predict(x_valid)
             reg_metrics[spec.code] = regression_metrics(y_valid_dim[spec.target_column], pred)
             m = reg_metrics[spec.code]
-            print(f"  - {spec.code:<12} valid RMSE={m['rmse']:.4f} MAE={m['mae']:.4f} R²={m['r2']:.4f}")
+            print(
+                f"  - {spec.code:<12} valid RMSE={m['rmse']:.4f} "
+                f"MAE={m['mae']:.4f} R²={m['r2']:.4f}"
+            )
 
         clf = factory["classifier_factory"]()
         clf.fit(x_train, y_train)
@@ -447,7 +457,9 @@ def main() -> None:
     x_refit = np.vstack([x_train, x_valid])
     y_refit = np.concatenate([y_train, y_valid])
     refit_targets = {
-        spec.target_column: np.concatenate([y_train_dim[spec.target_column], y_valid_dim[spec.target_column]])
+        spec.target_column: np.concatenate(
+            [y_train_dim[spec.target_column], y_valid_dim[spec.target_column]]
+        )
         for spec in DIMENSIONS
     }
     factory = factories[winner_key]

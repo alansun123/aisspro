@@ -99,7 +99,11 @@ BRAND_PROFILES: Dict[str, Dict[str, float]] = {
 }
 
 #: 未识别业态使用的兜底系数
-UNKNOWN_BRAND_PROFILE = {"population_affinity": 0.80, "poi_sensitivity": 1.00, "rent_tolerance": 0.90}
+UNKNOWN_BRAND_PROFILE = {
+    "population_affinity": 0.80,
+    "poi_sensitivity": 1.00,
+    "rent_tolerance": 0.90,
+}
 
 #: one-hot 使用的业态顺序（顺序即列顺序，调整会改变模型输入结构，需重新训练）
 BRAND_CATEGORIES: Tuple[str, ...] = (
@@ -210,10 +214,10 @@ BRAND_ONEHOT_FEATURES: Tuple[FeatureSpec, ...] = tuple(
 )
 
 #: 模型输入列顺序（训练与服务必须严格一致）
-FEATURE_COLUMNS: Tuple[str, ...] = tuple(
-    spec.name for spec in ENGINEERED_FEATURES
-) + tuple(spec.name for spec in BRAND_COEFFICIENT_FEATURES) + tuple(
-    spec.name for spec in BRAND_ONEHOT_FEATURES
+FEATURE_COLUMNS: Tuple[str, ...] = (
+    tuple(spec.name for spec in ENGINEERED_FEATURES)
+    + tuple(spec.name for spec in BRAND_COEFFICIENT_FEATURES)
+    + tuple(spec.name for spec in BRAND_ONEHOT_FEATURES)
 )
 
 #: 全部特征规格（用于文档与 metadata）
@@ -231,7 +235,9 @@ DIMENSIONS: Tuple[DimensionSpec, ...] = (
     DimensionSpec("traffic", "人流量", "y_traffic", "周边人流与到访转化潜力"),
     DimensionSpec("population", "客群匹配度", "y_population", "目标客群规模与业态匹配度"),
     DimensionSpec("rent", "租金性价比", "y_rent", "租金水平相对客群与预算的性价比"),
-    DimensionSpec("competition", "竞争环境", "y_competition", "周边同业态竞争激烈程度（越宽松分越高）"),
+    DimensionSpec(
+        "competition", "竞争环境", "y_competition", "周边同业态竞争激烈程度（越宽松分越高）"
+    ),
     DimensionSpec("visibility", "可视性与可达性", "y_visibility", "曝光度与到达便利度"),
 )
 
@@ -344,9 +350,7 @@ def build_feature_frame(
     out.insert(0, "location_id", frame["location_id"].astype("int64"))
 
     brand_values = brand_feature_dict(brand_type)
-    for name in (
-        spec.name for spec in BRAND_COEFFICIENT_FEATURES + BRAND_ONEHOT_FEATURES
-    ):
+    for name in (spec.name for spec in BRAND_COEFFICIENT_FEATURES + BRAND_ONEHOT_FEATURES):
         out[name] = brand_values[name]
 
     return out[list(FEATURE_COLUMNS)]

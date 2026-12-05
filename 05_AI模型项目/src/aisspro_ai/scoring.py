@@ -16,7 +16,7 @@
 **数据真实性声明**：训练数据为 SYNTHETIC DATA，指标不可对标真实业务准确率。
 """
 
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Dict, List, Optional, Sequence
 
 import numpy as np
 
@@ -28,7 +28,7 @@ from .features import (
     DIMENSIONS,
     build_feature_frame,
 )
-from .schemas import Candidate, Dimension, ScoreRequest, ScoreResponse, ScoreResult
+from .schemas import Dimension, ScoreRequest, ScoreResponse, ScoreResult
 
 #: 权重保留的小数位（响应中 weight 字段的精度）
 WEIGHT_DECIMALS = 4
@@ -78,7 +78,9 @@ def normalize_weights(weights: Optional[Dict[str, float]]) -> Dict[str, float]:
     if weights:
         for code, value in weights.items():
             if code not in merged:
-                raise ScoringError(f"未知维度权重: {code}", details=f"可用维度: {list(DIMENSION_CODES)}")
+                raise ScoringError(
+                    f"未知维度权重: {code}", details=f"可用维度: {list(DIMENSION_CODES)}"
+                )
             if not np.isfinite(value) or value < 0:
                 raise ScoringError(f"权重 {code} 非法", details="权重必须为有限非负数")
             merged[code] = float(value)
