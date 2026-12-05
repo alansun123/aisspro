@@ -1,0 +1,235 @@
+<template>
+  <div class="page-container evaluate-view">
+    <PageHeader title="选址评估" description="填写评估条件 → 提交评估 → 地图标注候选点位 → 查看评分维度 → 保存方案">
+      <template #extra>
+        <el-tag type="info" effect="plain">切片 V4</el-tag>
+      </template>
+    </PageHeader>
+
+    <el-alert
+      v-if="store.errorMessage"
+      class="evaluate-view__alert"
+      type="error"
+      show-icon
+      :closable="false"
+      :title="store.errorMessage"
+    />
+
+    <el-row :gutter="12">
+      <el-col :xs="24" :sm="24" :md="9" :lg="8">
+        <div class="card-block">
+          <div class="section-title">
+            <span>评估条件</span>
+            <span class="section-title__hint">权重实时归一化到 1.0</span>
+          </div>
+          <CriteriaForm
+            :model-value="store.criteria"
+            :loading="store.loading"
+            :pick-mode="store.pickMode"
+            @update:model-value="onCriteriaChange"
+            @submit="onSubmit"
+            @reset="onReset"
+            @toggle-pick="togglePick"
+          />
+        </div>
+      </el-col>
+
+      <el-col :xs="24" :sm="24" :md="15" :lg="16">
+        <div class="card-block evaluate-view__map">
+          <div class="section-title">
+            <span>候选点位地图</span>
+            <span class="section-title__hint">半径 {{ store.criteria.radius_m }} m · 标注按评分色阶着色</span>
+          </div>
+          <LocationMap
+            :center="center"
+            :radius-m="store.criteria.radius_m"
+            :candidates="store.candidates"
+            :active-id="store.selectedLocationId"
+            :pick-mode="store.pickMode"
+            @pick="onPick"
+            @select="onSelect"
+          />
+        </div>
+
+        <div class="card-block evaluate-view__block">
+          <div class="section-title">
+            <span>候选点位评分</span>
+            <span class="section-title__hint">
+              {{
+                store.hasResult
+                  ? `共 ${store.candidates.length} 个候选 · 模型 ${store.result?.model_version}`
+                  : '尚未评估'
+              }}
+            </span>
+          </div>
+          <CandidateTable :candidates="store.candidates" @select="onSelect" @save="openSaveDialog" />
+        </div>
+
+        <el-row :gutter="12">
+          <el-col :xs="24" :sm="24" :md="12">
+            <div class="card-block evaluate-view__block">
+              <div class="section-title">
+                <span>评分维度雷达图</span>
+                <span class="section-title__hint">{{ store.selectedCandidate?.name ?? '—' }}</span>
+              </div>
+              <ScoreRadarChart :candidate="store.selectedCandidate" />
+            </div>
+          </el-col>
+          <el-col :xs="24" :sm="24" :md="12">
+            <div class="card-block evaluate-view__block">
+              <div class="section-title">
+                <span>维度贡献度</span>
+                <span class="section-title__hint">柱=贡献值 · 折线=权重</span>
+              </div>
+              <ContributionBarChart :candidate="store.selectedCandidate" />
+            </div>
+          </el-col>
+        </el-row>
+      </el-col>
+    </el-row>
+
+    <el-dialog v-model="saveDialogVisible" title="保存选址方案（US-025）" width="460px">
+      <el-form label-width="90px">
+        <el-form-item label="方案名称" required>
+          <el-input v-model="saveForm.name" maxlength="60" show-word-limit placeholder="请输入方案名称" />
+        </el-form-item>
+        <el-form-item label="点位">
+          <span class="text-muted">{{ saveTarget?.name ?? '—' }}</span>
+        </el-form-item>
+        <el-form-item label="备注">
+          <el-input
+            v-model="saveForm.remark"
+            type="textarea"
+            :rows="2"
+            maxlength="200"
+            show-word-limit
+            placeholder="可选，记录该方案的评估要点"
+          />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="saveDialogVisible = false">取消</el-button>
+        <el-button type="primary" :loading="plansStore.loading" @click="confirmSave">保存</el-button>
+      </template>
+    </el-dialog>
+  </div>
+</template>
+
+<script setup lang="ts">
+/**
+ * 选址评估页（切片 V4 主页面）
+ *
+ * 链路：表单 → POST /api/v1/locations/evaluate → 地图标注 + 维度图 → 保存方案
+ * 后端未就绪时不做任何 mock，真实发起请求并展示错误提示。
+ */
+import { computed, reactive, ref } from 'vue'
+import { ElMessage } from 'element-plus'
+import PageHeader from '@/components/common/PageHeader.vue'
+import CriteriaForm from '@/components/location/CriteriaForm.vue'
+import LocationMap from '@/components/location/LocationMap.vue'
+import CandidateTable from '@/components/location/CandidateTable.vue'
+import ScoreRadarChart from '@/components/location/ScoreRadarChart.vue'
+import ContributionBarChart from '@/components/location/ContributionBarChart.vue'
+import { useEvaluationStore } from '@/stores/evaluation'
+import { usePlansStore } from '@/stores/plans'
+import type { ILocation, ILocationCriteria, ISavePlanRequest } from '@/types/location'
+
+const store = useEvaluationStore()
+const plansStore = usePlansStore()
+
+const center = computed(() => ({
+  longitude: store.criteria.longitude,
+  latitude: store.criteria.latitude,
+}))
+
+const saveDialogVisible = ref(false)
+const saveTarget = ref<ILocation | null>(null)
+const saveForm = reactive<{ name: string; remark: string }>({ name: '', remark: '' })
+
+function onCriteriaChange(value: ILocationCriteria): void {
+  store.criteria = value
+}
+
+function togglePick(): void {
+  store.pickMode = !store.pickMode
+  if (store.pickMode) {
+    ElMessage.info('请在地图上点击选取目标坐标')
+  }
+}
+
+function onPick(payload: { longitude: number; latitude: number }): void {
+  store.criteria = {
+    ...store.criteria,
+    longitude: payload.longitude,
+    latitude: payload.latitude,
+  }
+  store.pickMode = false
+  ElMessage.success(`已选取坐标：${payload.longitude}, ${payload.latitude}`)
+}
+
+function onSelect(candidate: ILocation): void {
+  store.selectCandidate(candidate.location_id)
+}
+
+async function onSubmit(): Promise<void> {
+  const ok = await store.submit()
+  if (ok) {
+    ElMessage.success('评估完成')
+  }
+}
+
+function onReset(): void {
+  store.reset()
+  store.pickMode = false
+  ElMessage.info('表单已重置')
+}
+
+function openSaveDialog(candidate: ILocation): void {
+  saveTarget.value = candidate
+  saveForm.name = candidate.name
+  saveForm.remark = ''
+  saveDialogVisible.value = true
+}
+
+async function confirmSave(): Promise<void> {
+  const target = saveTarget.value
+  if (!target) return
+  const name = saveForm.name.trim()
+  if (!name) {
+    ElMessage.warning('请填写方案名称')
+    return
+  }
+
+  const payload: ISavePlanRequest = {
+    name,
+    longitude: target.longitude,
+    latitude: target.latitude,
+    brand_type: store.criteria.brand_type,
+    budget_per_sqm: store.criteria.budget_per_sqm,
+    radius_m: store.criteria.radius_m,
+    weights: store.normalizedWeights,
+    evaluation_id: store.result?.evaluation_id,
+    remark: saveForm.remark.trim() || undefined,
+  }
+
+  const saved = await plansStore.savePlan(payload)
+  if (saved) {
+    saveDialogVisible.value = false
+    ElMessage.success('方案已保存，可在「方案与对比」页查看')
+  }
+}
+</script>
+
+<style scoped>
+.evaluate-view__alert {
+  margin-bottom: 12px;
+}
+
+.evaluate-view__map {
+  margin-bottom: 12px;
+}
+
+.evaluate-view__block {
+  margin-bottom: 12px;
+}
+</style>

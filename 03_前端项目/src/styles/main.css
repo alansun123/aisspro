@@ -1,0 +1,199 @@
+/* AISSPRO 前端全局样式 */
+
+/* ---------- 基础重置 ---------- */
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: 'PingFang SC', 'Microsoft YaHei', 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  font-size: 14px;
+  color: #303133;
+  background-color: #f5f7fa;
+  -webkit-font-smoothing: antialiased;
+}
+
+a {
+  color: #409eff;
+  text-decoration: none;
+}
+
+/* ---------- 通用布局 ---------- */
+.page-container {
+  padding: 16px;
+}
+
+.card-block {
+  background: #fff;
+  border-radius: 8px;
+  padding: 16px;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 6%);
+}
+
+.section-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.section-title__hint {
+  font-size: 12px;
+  font-weight: 400;
+  color: #909399;
+}
+
+.text-muted {
+  color: #909399;
+  font-size: 12px;
+}
+
+.empty-hint {
+  padding: 24px 0;
+  color: #909399;
+  font-size: 13px;
+  text-align: center;
+}
+
+/* ---------- 响应式（评审问题 4：移动端适配，基准断点 768px） ---------- */
+@media (max-width: 767px) {
+  .page-container {
+    padding: 8px;
+  }
+
+  .card-block {
+    padding: 12px;
+    border-radius: 6px;
+  }
+
+  .section-title {
+    font-size: 15px;
+  }
+
+  .el-form-item {
+    margin-bottom: 14px;
+  }
+
+  .el-table {
+    font-size: 12px;
+  }
+}
+
+/* ---------- 地图 ---------- */
+.location-map {
+  position: relative;
+  width: 100%;
+  height: 460px;
+  border-radius: 8px;
+  overflow: hidden;
+  background: #eef1f6;
+}
+
+.location-map__canvas {
+  width: 100%;
+  height: 100%;
+}
+
+.location-map__placeholder {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.location-map__grid {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(rgb(144 147 153 / 18%) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(144 147 153 / 18%) 1px, transparent 1px);
+  background-size: 40px 40px;
+}
+
+.location-map__ring {
+  position: absolute;
+  border: 2px dashed rgb(64 158 255 / 65%);
+  border-radius: 50%;
+  background: rgb(64 158 255 / 10%);
+  transform: translate(-50%, -50%);
+}
+
+.location-map__center {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  margin: -7px 0 0 -7px;
+  border: 3px solid #fff;
+  border-radius: 50%;
+  background: #409eff;
+  box-shadow: 0 0 0 2px rgb(64 158 255 / 45%);
+}
+
+.location-map__marker {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  transform: translate(-50%, -50%);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 25%);
+}
+
+.location-map__marker.is-active {
+  outline: 2px solid #409eff;
+  outline-offset: 2px;
+}
+
+.location-map__tip {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  padding: 4px 8px;
+  border-radius: 4px;
+  background: rgb(0 0 0 / 55%);
+  color: #fff;
+  font-size: 11px;
+}
+
+/* Mapbox / 高德 标注点（元素由脚本动态创建，故放在全局样式） */
+.mapbox-candidate-marker,
+.amap-candidate-marker {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 25%);
+}
+
+.mapbox-candidate-marker {
+  padding: 0;
+}
+
+@media (max-width: 767px) {
+  .location-map {
+    height: 320px;
+  }
+}
