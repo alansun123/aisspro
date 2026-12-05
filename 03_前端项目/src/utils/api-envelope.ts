@@ -26,9 +26,33 @@ export function isSuccessCode(code: number): boolean {
   return code === API_CODE_SUCCESS
 }
 
-/** 业务码是否表示鉴权失败（401 或 3xxx 权限段） */
+/**
+ * 后端权限段错误码（与 `04_后端项目` 的 `ErrorCode` 枚举逐值对齐）
+ *
+ * - 3001 UNAUTHORIZED：未认证或凭证已失效（HTTP 401）→ 前端清令牌并跳登录
+ * - 3002 FORBIDDEN：已认证但无权访问该资源（HTTP 403）→ **仅提示，不清令牌、不跳登录**
+ * - 3003 RATE_LIMIT_EXCEEDED：请求过于频繁（HTTP 429）→ 仅提示
+ *
+ * 缺陷（2026-12-05 随 D-003 落地发现）：此前 `isUnauthorizedCode` 把整个 3xxx 段都当成
+ * 「鉴权失败」，角色越权（3002）与限流（3003）会导致用户被误登出。
+ */
+export const ERROR_CODE_UNAUTHORIZED = 3001
+export const ERROR_CODE_FORBIDDEN = 3002
+export const ERROR_CODE_RATE_LIMIT = 3003
+
+/** 业务码是否表示「未认证 / 凭证已失效」—— 需清令牌并跳转登录 */
 export function isUnauthorizedCode(code: number): boolean {
-  return code === 401 || (code >= 3000 && code < 4000)
+  return code === 401 || code === ERROR_CODE_UNAUTHORIZED
+}
+
+/** 业务码是否表示「已认证但无权访问」—— 会话有效，仅提示，不跳转登录 */
+export function isForbiddenCode(code: number): boolean {
+  return code === 403 || code === ERROR_CODE_FORBIDDEN
+}
+
+/** 业务码是否表示限流（防刷） */
+export function isRateLimitCode(code: number): boolean {
+  return code === 429 || code === ERROR_CODE_RATE_LIMIT
 }
 
 export function unwrapApiEnvelope<TData>(body: unknown, guard: (value: unknown) => value is TData): TData

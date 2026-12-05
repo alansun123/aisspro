@@ -31,9 +31,11 @@ describe('isSuccessCode', () => {
 })
 
 describe('isUnauthorizedCode', () => {
-  it('401 与 3xxx 视为鉴权失败', () => {
+  it('仅 401 与 3001 视为鉴权失败（3002 越权 / 3003 限流不算）', () => {
     expect(isUnauthorizedCode(401)).toBe(true)
     expect(isUnauthorizedCode(3001)).toBe(true)
+    expect(isUnauthorizedCode(3002)).toBe(false)
+    expect(isUnauthorizedCode(3003)).toBe(false)
     expect(isUnauthorizedCode(200)).toBe(false)
     expect(isUnauthorizedCode(4001)).toBe(false)
   })

@@ -92,6 +92,7 @@
 | `src/utils/__tests__/api-envelope.spec.ts`      | 统一响应体解包与错误码处理                                   |
 | `src/utils/__tests__/contract-payloads.spec.ts` | 请求体字段名回归（登录 `username` / 保存方案 5 字段，D-004） |
 | `src/utils/__tests__/dimension-order.spec.ts`   | 维度渲染顺序回归（D-005，锁定冻结契约维度序）                |
+| `src/utils/__tests__/error-codes.spec.ts`       | 权限段错误码语义（3001 / 3002 / 3003 三段互斥，D-003 联动）  |
 
 ## 三、页面清单
 
@@ -200,6 +201,17 @@ pnpm format
 7. **契约未覆盖字段本地保存**：`radius_m / weights / evaluation_id / remark / data_source`
    不随保存请求下发，改由 `src/utils/local-plans.ts` 存入 localStorage（本机回顾用）；
    后端契约一旦开放这些字段，应改为以服务端返回为准并下线该文件。
+8. **「会话失效」与「权限不足」必须分开处理**（D-003 联动）：
+
+   | 后端响应                 | 语义                         | 前端行为                               |
+   | ------------------------ | ---------------------------- | -------------------------------------- |
+   | HTTP 401 / 业务码 `3001` | 未认证或凭证已失效           | 清令牌 + 跳 `/login?redirect=…`        |
+   | HTTP 403 / 业务码 `3002` | 已认证但无权访问（角色越权） | **保留会话**，仅弹出「无权访问该资源」 |
+   | HTTP 429 / 业务码 `3003` | 请求过于频繁（限流）         | **保留会话**，仅提示                   |
+
+   此前 `isUnauthorizedCode` 把整个 3xxx 段判为鉴权失败，会让「角色越权」的用户被误登出；
+   现按后端 `ErrorCode` 枚举逐值对齐（`src/utils/api-envelope.ts`），由
+   `src/utils/__tests__/error-codes.spec.ts` 锁定三段互斥。
 
 ### 与 `02_开发规范.md` 的有意偏差（需 Chief 确认）
 
@@ -244,15 +256,16 @@ pnpm format
 
 ## 十、缺陷与契约裁决落地记录（2026-12-05 · Chief 裁决）
 
-| 裁决                     | 前端落地                                                                                                                                                     | 状态                  |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------- |
-| **D-004** 登录字段名     | 登录请求体改为 `{username, password}`，构造收敛到 `utils/contract-payloads.ts`，由单测锁定字段名；不再下发 `email`                                           | 已修，附回归用例      |
-| **D-005** 维度渲染顺序   | `DIMENSION_CODES` 调整为冻结契约序（`traffic / population / rent / competition / visibility`）；4 个渲染组件统一由该常量派生；新增 `dimension-order.spec.ts` | 已修，附回归用例      |
-| 裁决 六·1 保存方案请求体 | 只下发 `name / longitude / latitude / brand_type / budget_per_sqm` 5 字段；`radius_m / weights / evaluation_id` 改为前端本地补全（`utils/local-plans.ts`）   | 已落地                |
-| 裁决 六·2 列表内嵌评分   | 列表 / 详情统一读 `latest_score.total_score` / `latest_score.dimensions`；守卫 `isISavedPlan` 同步校验嵌套评分结构                                           | 已落地                |
-| 裁决 六·3 登录与 401     | 登录路径 `POST /api/v1/auth/login`；401 或业务码 3001 → 清令牌 → `/login?redirect=<原路径>`；登录接口自身 401 不跳转                                         | 已落地                |
-| 裁决 七 端点缺口         | 列表 / 取消收藏在 README、页面状态与代码注释中均标注「后端未实现，不标记通过」                                                                               | 已标注，等待 @Backend |
-| 裁决 十一 规范偏差       | ESLint 组合、关闭 `no-void`、表单 `novalidate` 三处偏差**获 Chief 批准**，见本文件「与 `02_开发规范.md` 的有意偏差」                                         | 已批准                |
+| 裁决                     | 前端落地                                                                                                                                                                     | 状态                  |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
+| **D-004** 登录字段名     | 登录请求体改为 `{username, password}`，构造收敛到 `utils/contract-payloads.ts`，由单测锁定字段名；不再下发 `email`                                                           | 已修，附回归用例      |
+| **D-005** 维度渲染顺序   | `DIMENSION_CODES` 调整为冻结契约序（`traffic / population / rent / competition / visibility`）；4 个渲染组件统一由该常量派生；新增 `dimension-order.spec.ts`                 | 已修，附回归用例      |
+| 裁决 六·1 保存方案请求体 | 只下发 `name / longitude / latitude / brand_type / budget_per_sqm` 5 字段；`radius_m / weights / evaluation_id` 改为前端本地补全（`utils/local-plans.ts`）                   | 已落地                |
+| 裁决 六·2 列表内嵌评分   | 列表 / 详情统一读 `latest_score.total_score` / `latest_score.dimensions`；守卫 `isISavedPlan` 同步校验嵌套评分结构                                                           | 已落地                |
+| 裁决 六·3 登录与 401     | 登录路径 `POST /api/v1/auth/login`；401 或业务码 3001 → 清令牌 → `/login?redirect=<原路径>`；登录接口自身 401 不跳转                                                         | 已落地                |
+| 裁决 七 端点缺口         | 列表 / 取消收藏在 README、页面状态与代码注释中均标注「后端未实现，不标记通过」                                                                                               | 已标注，等待 @Backend |
+| **D-003** 越权 3002      | 按后端 `ErrorCode` 枚举区分 3001（会话失效 → 清令牌跳登录）与 3002（角色越权 → **保留会话**仅提示）、3003（限流 → 仅提示）；此前整个 3xxx 段被判鉴权失败，会把越权用户误登出 | 已修，附回归用例      |
+| 裁决 十一 规范偏差       | ESLint 组合、关闭 `no-void`、表单 `novalidate` 三处偏差**获 Chief 批准**，见本文件「与 `02_开发规范.md` 的有意偏差」                                                         | 已批准                |
 
 ### 联调顺序建议（给 @QA 与 @Backend）
 

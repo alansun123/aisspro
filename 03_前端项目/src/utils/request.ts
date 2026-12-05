@@ -13,7 +13,7 @@
 
 import axios, { type AxiosError, type AxiosInstance, type AxiosRequestConfig } from 'axios'
 import { ElMessage } from 'element-plus'
-import { ApiError, isUnauthorizedCode, unwrapApiEnvelope } from './api-envelope'
+import { ApiError, isForbiddenCode, isUnauthorizedCode, unwrapApiEnvelope } from './api-envelope'
 import { triggerLoginRedirect } from './auth-redirect'
 import { clearToken, getToken } from './token'
 
@@ -36,8 +36,19 @@ export const REQUEST_TIMEOUT = 15000
  * （缺陷 D-004 即曾被演示模式掩盖）。**联调与验收环境必须显式置 `VITE_DEMO_AUTH=false`**。
  */
 const rawDemoAuth = import.meta.env.VITE_DEMO_AUTH
-export const DEMO_AUTH_ENABLED =
-  rawDemoAuth === 'false' ? false : rawDemoAuth === 'true' ? true : import.meta.env.DEV
+
+/**
+ * 解析演示模式开关：显式 `false` > 显式 `true` > 跟随构建模式（DEV 开 / 生产构建关）。
+ *
+ * 抽成函数是为了避开 ESLint `no-nested-ternary`（嵌套三元），语义与规则表一一对应。
+ */
+function resolveDemoAuthEnabled(raw: string | undefined, isDev: boolean): boolean {
+  if (raw === 'false') return false
+  if (raw === 'true') return true
+  return isDev
+}
+
+export const DEMO_AUTH_ENABLED = resolveDemoAuthEnabled(rawDemoAuth, import.meta.env.DEV)
 
 /** 登录接口路径（该接口返回 401 属于「账号密码错误」，不是会话失效） */
 const LOGIN_PATH = '/api/v1/auth/login'
@@ -90,6 +101,8 @@ http.interceptors.response.use(
       ElMessage.warning('登录状态已失效，请重新登录')
       triggerLoginRedirect(currentPath())
     }
+    // 403（角色越权 FORBIDDEN 3002）：会话仍然有效，**不得清令牌、不得跳登录**，
+    // 错误提示由下方 execute() 统一弹出；详见 utils/api-envelope.ts 的错误码语义。
     return Promise.reject(error)
   },
 )
@@ -122,6 +135,10 @@ function normalizeError(error: unknown): ApiError {
       return new ApiError(businessCode, businessMessage)
     }
     if (status !== undefined) {
+      if (status === 403) {
+        // 无业务码的 403：角色越权，提示用户但保留会话
+        return new ApiError(status, '无权访问该资源（HTTP 403）', error.message)
+      }
       return new ApiError(status, `请求失败（HTTP ${status}）`, error.message)
     }
     return new ApiError(-1, '网络异常，请检查后端服务是否已启动', error.message)
@@ -146,8 +163,13 @@ async function execute<TData>(config: AxiosRequestConfig, guard?: (value: unknow
     const apiError = normalizeError(error)
     const isLoginRequest = typeof config.url === 'string' && config.url.includes(LOGIN_PATH)
     if (isUnauthorizedCode(apiError.code) && !isLoginRequest) {
+      // 未认证 / 凭证失效（HTTP 401 / 业务码 3001）：清令牌并跳登录
       clearToken()
       triggerLoginRedirect(currentPath())
+    } else if (isForbiddenCode(apiError.code)) {
+      // 已认证但无权（HTTP 403 / 业务码 3002）：**保留会话**，仅提示，不跳登录
+      notify(apiError.message || '无权访问该资源')
+      throw apiError
     }
     notify(apiError.message)
     throw apiError
