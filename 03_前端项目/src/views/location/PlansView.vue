@@ -7,6 +7,15 @@
     </PageHeader>
 
     <el-alert
+      v-if="!canRemove"
+      class="plans-view__alert"
+      type="info"
+      show-icon
+      :closable="false"
+      title="取消收藏为破坏性操作：后端已将删除端点收敛为管理员（ADMIN）角色，当前账号不可执行；列表查看与多方案对比不受影响。"
+    />
+
+    <el-alert
       v-if="plansStore.errorMessage"
       class="plans-view__alert"
       type="error"
@@ -68,7 +77,13 @@
         <el-table-column prop="created_at" label="创建时间" width="170" />
         <el-table-column label="操作" width="110" align="center">
           <template #default="{ row }">
-            <el-button size="small" text type="danger" @click="remove(row)">取消收藏</el-button>
+            <el-tooltip :disabled="canRemove" content="取消收藏需管理员（ADMIN）角色" placement="top">
+              <span class="plans-view__remove">
+                <el-button size="small" text type="danger" :disabled="!canRemove" @click="remove(row)">
+                  取消收藏
+                </el-button>
+              </span>
+            </el-tooltip>
           </template>
         </el-table-column>
       </el-table>
@@ -90,14 +105,26 @@
 /**
  * 方案列表与多方案对比（US-025 / US-024）
  */
-import { onMounted } from 'vue'
+import { computed, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import PageHeader from '@/components/common/PageHeader.vue'
 import PlanCompareChart from '@/components/location/PlanCompareChart.vue'
+import { useAuthStore } from '@/stores/auth'
 import { usePlansStore } from '@/stores/plans'
 import type { ISavedPlan } from '@/types/location'
 
 const plansStore = usePlansStore()
+const auth = useAuthStore()
+
+/**
+ * 是否可执行「取消收藏」
+ *
+ * 后端 `DELETE /api/v1/locations/{id}` 仅 ADMIN 可用（D-003 裁决：本期无归属模型，
+ * 破坏性删除收敛到管理员，USER 调用返回 403 / 3002）。
+ * 前端据 JWT 的 `roles` 声明判定：非管理员禁用按钮并给出说明，避免必然失败的请求；
+ * 本地演示会话不连后端，放开按钮以便于走通 UI 流程。
+ */
+const canRemove = computed(() => auth.isAdmin || auth.isDemo)
 
 onMounted(() => {
   void plansStore.fetchPlans()
@@ -135,5 +162,10 @@ async function remove(plan: ISavedPlan): Promise<void> {
 
 .plans-view__compare {
   margin-top: 12px;
+}
+
+/* 禁用态按钮的 tooltip 包裹层（禁用按钮不派发鼠标事件，需由 span 承接） */
+.plans-view__remove {
+  display: inline-block;
 }
 </style>

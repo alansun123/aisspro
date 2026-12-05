@@ -43,9 +43,8 @@ export const locationApi = {
    * 方案列表（US-025）
    * GET /api/v1/locations
    *
-   * TODO(frontend→backend)：后端 `LocationController` 当前只实现了
-   * `POST /evaluate`、`POST /`、`GET /{id}`，**尚未提供列表接口**，
-   * 该调用会返回 404；待 @Backend 补齐后即可自动生效，前端无需改动。
+   * 后端已实现（@Backend）：分页参数 `page` / `size` / `keyword`，
+   * 响应 `data` 为 `LocationDetailResponse[]`（评分内嵌在 `latest_score`），分页信息在统一响应体的 `pagination`。
    */
   async listPlans(query: IPlanQuery = {}): Promise<ISavedPlan[]> {
     return get<ISavedPlan[]>(
@@ -67,7 +66,9 @@ export const locationApi = {
    * 取消收藏 / 逻辑删除方案
    * DELETE /api/v1/locations/{id}
    *
-   * TODO(frontend→backend)：后端当前未提供删除接口，该调用会返回 404/405。
+   * 后端已实现（@Backend）：逻辑删除（`is_deleted=true`），返回删除前的方案快照。
+   * **仅 ADMIN 可用**（D-003 裁决：本期无归属模型，破坏性删除收敛到管理员）；
+   * USER 调用返回 HTTP 403 / 业务码 3002，请求层按「权限不足」处理（保留会话，仅提示）。
    */
   async deletePlan(id: number): Promise<void> {
     await del<unknown>(`${API_PREFIX}/locations/${id}`)
