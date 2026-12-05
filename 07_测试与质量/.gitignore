@@ -1,0 +1,22 @@
+# AISSPRO A5 测试质量目录 · 本地忽略规则
+#
+# 依据《README.md》第八节「测试产物与证据留存策略」：
+# 运行产物不入库，失败证据以文本化（Markdown / JSON）形式入库。
+
+# ---- 本机联调环境变量（含本地演示口令，绝不入库）----
+.qa-local-backend.env
+*.local.env
+
+# ---- pytest / Python 运行产物 ----
+.pytest_cache/
+__pycache__/
+*.py[cod]
+.coverage
+.coverage.*
+
+# ---- 覆盖率 HTML / XML（可再生，体积大，不入库）----
+reports/coverage/
+
+# ---- 压测运行产物（reports/performance/*.json 属实测证据，仍入库；
+#      仅为本地临时目录预留）----
+reports/performance/tmp/
