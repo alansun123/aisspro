@@ -1,0 +1,328 @@
+{
+  "$id": "https://aisspro.local/schemas/poi_attributes.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "POI 扩展属性（评分 / 评论数 / 营业面积等）。承载 PRD 要求的评分、评论数等字段，避免污染冻结表 pois 的字段集合",
+  "properties": {
+    "business_area_sqm": {
+      "description": "营业面积",
+      "examples": [
+        1664.3
+      ],
+      "type": [
+        "number",
+        "null"
+      ],
+      "x-default": "",
+      "x-nullable": true,
+      "x-postgres-type": "numeric(10,2)",
+      "x-source-system": "高德地图 / 百度地图",
+      "x-unit": "平方米",
+      "x-update-frequency": "每日"
+    },
+    "created_at": {
+      "description": "创建时间",
+      "examples": [
+        "2026-12-05T10:00:00Z"
+      ],
+      "type": "string",
+      "x-default": "now()",
+      "x-nullable": false,
+      "x-postgres-type": "timestamptz",
+      "x-source-system": "系统生成",
+      "x-unit": "—",
+      "x-update-frequency": "实时"
+    },
+    "extra": {
+      "description": "扩展信息（子业态、采集口径等）",
+      "examples": [
+        {
+          "origin_hint": "AMAP",
+          "sub_category": "示例面馆"
+        }
+      ],
+      "type": "object",
+      "x-default": "'{}'::jsonb",
+      "x-nullable": false,
+      "x-postgres-type": "jsonb",
+      "x-source-system": "系统生成",
+      "x-unit": "—",
+      "x-update-frequency": "每日"
+    },
+    "open_hours": {
+      "description": "营业时间",
+      "examples": [
+        "09:00-19:00"
+      ],
+      "type": [
+        "string",
+        "null"
+      ],
+      "x-default": "",
+      "x-nullable": true,
+      "x-postgres-type": "varchar(64)",
+      "x-source-system": "高德地图 / 百度地图",
+      "x-unit": "—",
+      "x-update-frequency": "每日"
+    },
+    "poi_id": {
+      "description": "关联 POI",
+      "examples": [
+        1
+      ],
+      "type": "integer",
+      "x-default": "",
+      "x-note": "主键 + 外键 → pois.id",
+      "x-nullable": false,
+      "x-postgres-type": "bigint",
+      "x-source-system": "系统生成",
+      "x-unit": "—",
+      "x-update-frequency": "实时"
+    },
+    "rating": {
+      "description": "POI 评分",
+      "examples": [
+        4.1
+      ],
+      "type": [
+        "number",
+        "null"
+      ],
+      "x-default": "",
+      "x-note": "取值范围 0–5",
+      "x-nullable": true,
+      "x-postgres-type": "numeric(2,1)",
+      "x-source-system": "高德地图 / 百度地图",
+      "x-unit": "分",
+      "x-update-frequency": "每日"
+    },
+    "review_count": {
+      "description": "评论数",
+      "examples": [
+        499
+      ],
+      "type": [
+        "integer",
+        "null"
+      ],
+      "x-default": "",
+      "x-nullable": true,
+      "x-postgres-type": "integer",
+      "x-source-system": "高德地图 / 百度地图",
+      "x-unit": "条",
+      "x-update-frequency": "每日"
+    },
+    "source_poi_id": {
+      "description": "源系统 POI 唯一键",
+      "examples": [
+        "SYN-POI-000001"
+      ],
+      "type": "string",
+      "x-default": "",
+      "x-note": "唯一索引，增量 upsert 依据",
+      "x-nullable": false,
+      "x-postgres-type": "varchar(64)",
+      "x-source-system": "高德地图 / 百度地图",
+      "x-unit": "—",
+      "x-update-frequency": "每日"
+    },
+    "tel": {
+      "description": "联系电话",
+      "examples": [
+        "021-00000000"
+      ],
+      "type": [
+        "string",
+        "null"
+      ],
+      "x-default": "",
+      "x-nullable": true,
+      "x-postgres-type": "varchar(32)",
+      "x-source-system": "高德地图 / 百度地图",
+      "x-unit": "—",
+      "x-update-frequency": "每日"
+    },
+    "updated_at": {
+      "description": "最后更新时间",
+      "examples": [
+        "2026-12-05T10:00:00Z"
+      ],
+      "type": "string",
+      "x-default": "now()",
+      "x-nullable": false,
+      "x-postgres-type": "timestamptz",
+      "x-source-system": "系统维护",
+      "x-unit": "—",
+      "x-update-frequency": "实时"
+    }
+  },
+  "required": [
+    "poi_id",
+    "source_poi_id",
+    "extra",
+    "created_at",
+    "updated_at"
+  ],
+  "title": "AISSPRO poi_attributes 数据契约",
+  "type": "object",
+  "x-columns": [
+    {
+      "default": "",
+      "enum": [],
+      "example": 1,
+      "json_type": "integer",
+      "meaning": "关联 POI",
+      "name": "poi_id",
+      "note": "主键 + 外键 → pois.id",
+      "nullable": false,
+      "postgres_type": "bigint",
+      "source_system": "系统生成",
+      "unit": "—",
+      "update_frequency": "实时"
+    },
+    {
+      "default": "",
+      "enum": [],
+      "example": "SYN-POI-000001",
+      "json_type": "string",
+      "meaning": "源系统 POI 唯一键",
+      "name": "source_poi_id",
+      "note": "唯一索引，增量 upsert 依据",
+      "nullable": false,
+      "postgres_type": "varchar(64)",
+      "source_system": "高德地图 / 百度地图",
+      "unit": "—",
+      "update_frequency": "每日"
+    },
+    {
+      "default": "",
+      "enum": [],
+      "example": 4.1,
+      "json_type": "number",
+      "meaning": "POI 评分",
+      "name": "rating",
+      "note": "取值范围 0–5",
+      "nullable": true,
+      "postgres_type": "numeric(2,1)",
+      "source_system": "高德地图 / 百度地图",
+      "unit": "分",
+      "update_frequency": "每日"
+    },
+    {
+      "default": "",
+      "enum": [],
+      "example": 499,
+      "json_type": "integer",
+      "meaning": "评论数",
+      "name": "review_count",
+      "note": "",
+      "nullable": true,
+      "postgres_type": "integer",
+      "source_system": "高德地图 / 百度地图",
+      "unit": "条",
+      "update_frequency": "每日"
+    },
+    {
+      "default": "",
+      "enum": [],
+      "example": 1664.3,
+      "json_type": "number",
+      "meaning": "营业面积",
+      "name": "business_area_sqm",
+      "note": "",
+      "nullable": true,
+      "postgres_type": "numeric(10,2)",
+      "source_system": "高德地图 / 百度地图",
+      "unit": "平方米",
+      "update_frequency": "每日"
+    },
+    {
+      "default": "",
+      "enum": [],
+      "example": "021-00000000",
+      "json_type": "string",
+      "meaning": "联系电话",
+      "name": "tel",
+      "note": "",
+      "nullable": true,
+      "postgres_type": "varchar(32)",
+      "source_system": "高德地图 / 百度地图",
+      "unit": "—",
+      "update_frequency": "每日"
+    },
+    {
+      "default": "",
+      "enum": [],
+      "example": "09:00-19:00",
+      "json_type": "string",
+      "meaning": "营业时间",
+      "name": "open_hours",
+      "note": "",
+      "nullable": true,
+      "postgres_type": "varchar(64)",
+      "source_system": "高德地图 / 百度地图",
+      "unit": "—",
+      "update_frequency": "每日"
+    },
+    {
+      "default": "'{}'::jsonb",
+      "enum": [],
+      "example": {
+        "origin_hint": "AMAP",
+        "sub_category": "示例面馆"
+      },
+      "json_type": "object",
+      "meaning": "扩展信息（子业态、采集口径等）",
+      "name": "extra",
+      "note": "",
+      "nullable": false,
+      "postgres_type": "jsonb",
+      "source_system": "系统生成",
+      "unit": "—",
+      "update_frequency": "每日"
+    },
+    {
+      "default": "now()",
+      "enum": [],
+      "example": "2026-12-05T10:00:00Z",
+      "json_type": "string",
+      "meaning": "创建时间",
+      "name": "created_at",
+      "note": "",
+      "nullable": false,
+      "postgres_type": "timestamptz",
+      "source_system": "系统生成",
+      "unit": "—",
+      "update_frequency": "实时"
+    },
+    {
+      "default": "now()",
+      "enum": [],
+      "example": "2026-12-05T10:00:00Z",
+      "json_type": "string",
+      "meaning": "最后更新时间",
+      "name": "updated_at",
+      "note": "",
+      "nullable": false,
+      "postgres_type": "timestamptz",
+      "source_system": "系统维护",
+      "unit": "—",
+      "update_frequency": "实时"
+    }
+  ],
+  "x-consumers": [
+    "A3 AIEngineer"
+  ],
+  "x-frozen": false,
+  "x-indexes": [
+    "PRIMARY KEY (poi_id)",
+    "UNIQUE (source_poi_id)"
+  ],
+  "x-notes": [
+    "A4 扩展表（非冻结）：PRD 要求 POI 含「名称/类型/经纬度/评分/评论数」，后三项因冻结表字段限制置于本表。"
+  ],
+  "x-owner": "A4 DataEngineer",
+  "x-primary-key": "poi_id",
+  "x-purpose": "承载 PRD 要求的评分、评论数等字段，避免污染冻结表 pois 的字段集合",
+  "x-table": "poi_attributes"
+}

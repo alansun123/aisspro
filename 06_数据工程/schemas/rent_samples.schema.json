@@ -1,0 +1,514 @@
+{
+  "$id": "https://aisspro.local/schemas/rent_samples.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "商圈租金水平样本。为 AI 评分的「租金性价比（rent）」维度提供特征",
+  "properties": {
+    "area_name": {
+      "description": "所属商圈名称",
+      "examples": [
+        "示例商圈 01"
+      ],
+      "type": "string",
+      "x-default": "",
+      "x-nullable": false,
+      "x-postgres-type": "varchar(64)",
+      "x-source-system": "商业数据源",
+      "x-unit": "—",
+      "x-update-frequency": "月度"
+    },
+    "area_sqm": {
+      "description": "建筑面积",
+      "examples": [
+        120.5
+      ],
+      "type": [
+        "number",
+        "null"
+      ],
+      "x-default": "",
+      "x-nullable": true,
+      "x-postgres-type": "numeric(10,2)",
+      "x-source-system": "商业数据源",
+      "x-unit": "平方米",
+      "x-update-frequency": "月度"
+    },
+    "created_at": {
+      "description": "创建时间",
+      "examples": [
+        "2026-12-05T10:00:00Z"
+      ],
+      "type": "string",
+      "x-default": "now()",
+      "x-nullable": false,
+      "x-postgres-type": "timestamptz",
+      "x-source-system": "系统生成",
+      "x-unit": "—",
+      "x-update-frequency": "实时"
+    },
+    "data_month": {
+      "description": "数据所属月份",
+      "examples": [
+        "2026-11"
+      ],
+      "type": "string",
+      "x-default": "",
+      "x-nullable": false,
+      "x-postgres-type": "char(7)",
+      "x-source-system": "商业数据源",
+      "x-unit": "YYYY-MM",
+      "x-update-frequency": "月度"
+    },
+    "data_source": {
+      "description": "数据真实性标识",
+      "enum": [
+        "LIVE",
+        "FIXTURE"
+      ],
+      "examples": [
+        "FIXTURE"
+      ],
+      "type": "string",
+      "x-default": "",
+      "x-nullable": false,
+      "x-postgres-type": "varchar(16)",
+      "x-source-system": "系统标记",
+      "x-unit": "—",
+      "x-update-frequency": "实时"
+    },
+    "floor_level": {
+      "description": "楼层",
+      "examples": [
+        "1F"
+      ],
+      "type": [
+        "string",
+        "null"
+      ],
+      "x-default": "",
+      "x-nullable": true,
+      "x-postgres-type": "varchar(16)",
+      "x-source-system": "商业数据源",
+      "x-unit": "—",
+      "x-update-frequency": "月度"
+    },
+    "geom": {
+      "description": "空间坐标（生成列）",
+      "examples": [
+        "POINT(121.4737 31.2304)"
+      ],
+      "type": [
+        "string",
+        "null"
+      ],
+      "x-default": "",
+      "x-nullable": true,
+      "x-postgres-type": "geography(Point,4326)",
+      "x-source-system": "系统派生",
+      "x-unit": "—",
+      "x-update-frequency": "实时"
+    },
+    "id": {
+      "description": "主键，自增标识",
+      "examples": [
+        1
+      ],
+      "type": "integer",
+      "x-default": "",
+      "x-nullable": false,
+      "x-postgres-type": "bigint",
+      "x-source-system": "系统生成",
+      "x-unit": "—",
+      "x-update-frequency": "实时"
+    },
+    "is_deleted": {
+      "description": "逻辑删除标记",
+      "examples": [
+        false
+      ],
+      "type": "boolean",
+      "x-default": "false",
+      "x-nullable": false,
+      "x-postgres-type": "boolean",
+      "x-source-system": "系统维护",
+      "x-unit": "—",
+      "x-update-frequency": "实时"
+    },
+    "latitude": {
+      "description": "纬度（WGS84）",
+      "examples": [
+        31.2304
+      ],
+      "type": "number",
+      "x-default": "",
+      "x-nullable": false,
+      "x-postgres-type": "double precision",
+      "x-source-system": "商业数据源",
+      "x-unit": "度",
+      "x-update-frequency": "月度"
+    },
+    "longitude": {
+      "description": "经度（WGS84）",
+      "examples": [
+        121.4737
+      ],
+      "type": "number",
+      "x-default": "",
+      "x-nullable": false,
+      "x-postgres-type": "double precision",
+      "x-source-system": "商业数据源",
+      "x-unit": "度",
+      "x-update-frequency": "月度"
+    },
+    "property_type": {
+      "description": "物业类型",
+      "enum": [
+        "购物中心",
+        "写字楼",
+        "沿街商铺",
+        "社区底商"
+      ],
+      "examples": [
+        "购物中心"
+      ],
+      "type": "string",
+      "x-default": "",
+      "x-nullable": false,
+      "x-postgres-type": "varchar(32)",
+      "x-source-system": "商业数据源",
+      "x-unit": "—",
+      "x-update-frequency": "月度"
+    },
+    "rent_key": {
+      "description": "样本唯一键",
+      "examples": [
+        "SYN-RENT-000001"
+      ],
+      "type": "string",
+      "x-default": "",
+      "x-note": "唯一索引，增量 upsert 依据",
+      "x-nullable": false,
+      "x-postgres-type": "varchar(64)",
+      "x-source-system": "系统生成",
+      "x-unit": "—",
+      "x-update-frequency": "实时"
+    },
+    "rent_per_sqm": {
+      "description": "租金单价",
+      "examples": [
+        760.0
+      ],
+      "type": "number",
+      "x-default": "",
+      "x-nullable": false,
+      "x-postgres-type": "numeric(10,2)",
+      "x-source-system": "商业数据源",
+      "x-unit": "元/平方米/月",
+      "x-update-frequency": "月度"
+    },
+    "source": {
+      "description": "来源系统",
+      "enum": [
+        "AMAP",
+        "BAIDU",
+        "NBS",
+        "FIXTURE"
+      ],
+      "examples": [
+        "FIXTURE"
+      ],
+      "type": "string",
+      "x-default": "",
+      "x-nullable": false,
+      "x-postgres-type": "varchar(16)",
+      "x-source-system": "商业数据源",
+      "x-unit": "—",
+      "x-update-frequency": "月度"
+    },
+    "updated_at": {
+      "description": "最后更新时间",
+      "examples": [
+        "2026-12-05T10:00:00Z"
+      ],
+      "type": "string",
+      "x-default": "now()",
+      "x-nullable": false,
+      "x-postgres-type": "timestamptz",
+      "x-source-system": "系统维护",
+      "x-unit": "—",
+      "x-update-frequency": "实时"
+    }
+  },
+  "required": [
+    "id",
+    "rent_key",
+    "area_name",
+    "longitude",
+    "latitude",
+    "rent_per_sqm",
+    "property_type",
+    "data_month",
+    "source",
+    "data_source",
+    "is_deleted",
+    "created_at",
+    "updated_at"
+  ],
+  "title": "AISSPRO rent_samples 数据契约",
+  "type": "object",
+  "x-columns": [
+    {
+      "default": "",
+      "enum": [],
+      "example": 1,
+      "json_type": "integer",
+      "meaning": "主键，自增标识",
+      "name": "id",
+      "note": "",
+      "nullable": false,
+      "postgres_type": "bigint",
+      "source_system": "系统生成",
+      "unit": "—",
+      "update_frequency": "实时"
+    },
+    {
+      "default": "",
+      "enum": [],
+      "example": "SYN-RENT-000001",
+      "json_type": "string",
+      "meaning": "样本唯一键",
+      "name": "rent_key",
+      "note": "唯一索引，增量 upsert 依据",
+      "nullable": false,
+      "postgres_type": "varchar(64)",
+      "source_system": "系统生成",
+      "unit": "—",
+      "update_frequency": "实时"
+    },
+    {
+      "default": "",
+      "enum": [],
+      "example": "示例商圈 01",
+      "json_type": "string",
+      "meaning": "所属商圈名称",
+      "name": "area_name",
+      "note": "",
+      "nullable": false,
+      "postgres_type": "varchar(64)",
+      "source_system": "商业数据源",
+      "unit": "—",
+      "update_frequency": "月度"
+    },
+    {
+      "default": "",
+      "enum": [],
+      "example": 121.4737,
+      "json_type": "number",
+      "meaning": "经度（WGS84）",
+      "name": "longitude",
+      "note": "",
+      "nullable": false,
+      "postgres_type": "double precision",
+      "source_system": "商业数据源",
+      "unit": "度",
+      "update_frequency": "月度"
+    },
+    {
+      "default": "",
+      "enum": [],
+      "example": 31.2304,
+      "json_type": "number",
+      "meaning": "纬度（WGS84）",
+      "name": "latitude",
+      "note": "",
+      "nullable": false,
+      "postgres_type": "double precision",
+      "source_system": "商业数据源",
+      "unit": "度",
+      "update_frequency": "月度"
+    },
+    {
+      "default": "",
+      "enum": [],
+      "example": 760.0,
+      "json_type": "number",
+      "meaning": "租金单价",
+      "name": "rent_per_sqm",
+      "note": "",
+      "nullable": false,
+      "postgres_type": "numeric(10,2)",
+      "source_system": "商业数据源",
+      "unit": "元/平方米/月",
+      "update_frequency": "月度"
+    },
+    {
+      "default": "",
+      "enum": [
+        "购物中心",
+        "写字楼",
+        "沿街商铺",
+        "社区底商"
+      ],
+      "example": "购物中心",
+      "json_type": "string",
+      "meaning": "物业类型",
+      "name": "property_type",
+      "note": "",
+      "nullable": false,
+      "postgres_type": "varchar(32)",
+      "source_system": "商业数据源",
+      "unit": "—",
+      "update_frequency": "月度"
+    },
+    {
+      "default": "",
+      "enum": [],
+      "example": "1F",
+      "json_type": "string",
+      "meaning": "楼层",
+      "name": "floor_level",
+      "note": "",
+      "nullable": true,
+      "postgres_type": "varchar(16)",
+      "source_system": "商业数据源",
+      "unit": "—",
+      "update_frequency": "月度"
+    },
+    {
+      "default": "",
+      "enum": [],
+      "example": 120.5,
+      "json_type": "number",
+      "meaning": "建筑面积",
+      "name": "area_sqm",
+      "note": "",
+      "nullable": true,
+      "postgres_type": "numeric(10,2)",
+      "source_system": "商业数据源",
+      "unit": "平方米",
+      "update_frequency": "月度"
+    },
+    {
+      "default": "",
+      "enum": [],
+      "example": "2026-11",
+      "json_type": "string",
+      "meaning": "数据所属月份",
+      "name": "data_month",
+      "note": "",
+      "nullable": false,
+      "postgres_type": "char(7)",
+      "source_system": "商业数据源",
+      "unit": "YYYY-MM",
+      "update_frequency": "月度"
+    },
+    {
+      "default": "",
+      "enum": [
+        "AMAP",
+        "BAIDU",
+        "NBS",
+        "FIXTURE"
+      ],
+      "example": "FIXTURE",
+      "json_type": "string",
+      "meaning": "来源系统",
+      "name": "source",
+      "note": "",
+      "nullable": false,
+      "postgres_type": "varchar(16)",
+      "source_system": "商业数据源",
+      "unit": "—",
+      "update_frequency": "月度"
+    },
+    {
+      "default": "",
+      "enum": [
+        "LIVE",
+        "FIXTURE"
+      ],
+      "example": "FIXTURE",
+      "json_type": "string",
+      "meaning": "数据真实性标识",
+      "name": "data_source",
+      "note": "",
+      "nullable": false,
+      "postgres_type": "varchar(16)",
+      "source_system": "系统标记",
+      "unit": "—",
+      "update_frequency": "实时"
+    },
+    {
+      "default": "false",
+      "enum": [],
+      "example": false,
+      "json_type": "boolean",
+      "meaning": "逻辑删除标记",
+      "name": "is_deleted",
+      "note": "",
+      "nullable": false,
+      "postgres_type": "boolean",
+      "source_system": "系统维护",
+      "unit": "—",
+      "update_frequency": "实时"
+    },
+    {
+      "default": "now()",
+      "enum": [],
+      "example": "2026-12-05T10:00:00Z",
+      "json_type": "string",
+      "meaning": "创建时间",
+      "name": "created_at",
+      "note": "",
+      "nullable": false,
+      "postgres_type": "timestamptz",
+      "source_system": "系统生成",
+      "unit": "—",
+      "update_frequency": "实时"
+    },
+    {
+      "default": "now()",
+      "enum": [],
+      "example": "2026-12-05T10:00:00Z",
+      "json_type": "string",
+      "meaning": "最后更新时间",
+      "name": "updated_at",
+      "note": "",
+      "nullable": false,
+      "postgres_type": "timestamptz",
+      "source_system": "系统维护",
+      "unit": "—",
+      "update_frequency": "实时"
+    },
+    {
+      "default": "",
+      "enum": [],
+      "example": "POINT(121.4737 31.2304)",
+      "json_type": "string",
+      "meaning": "空间坐标（生成列）",
+      "name": "geom",
+      "note": "",
+      "nullable": true,
+      "postgres_type": "geography(Point,4326)",
+      "source_system": "系统派生",
+      "unit": "—",
+      "update_frequency": "实时"
+    }
+  ],
+  "x-consumers": [
+    "A3 AIEngineer"
+  ],
+  "x-frozen": false,
+  "x-indexes": [
+    "PRIMARY KEY (id)",
+    "UNIQUE (rent_key)",
+    "INDEX idx_rent_samples_geom (GiST)"
+  ],
+  "x-notes": [
+    "A4 扩展表：AIEngineer 取「rent」维度特征的唯一入口。"
+  ],
+  "x-owner": "A4 DataEngineer",
+  "x-primary-key": "id",
+  "x-purpose": "为 AI 评分的「租金性价比（rent）」维度提供特征",
+  "x-table": "rent_samples"
+}

@@ -1,0 +1,302 @@
+{
+  "$id": "https://aisspro.local/schemas/locations.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "候选点位与已保存方案。承载用户提交的选址评估候选点位，AI 评分结果通过 location_id 关联本表",
+  "properties": {
+    "brand_type": {
+      "description": "品牌业态",
+      "enum": [
+        "餐饮",
+        "零售",
+        "咖啡",
+        "便利店",
+        "服饰",
+        "健身"
+      ],
+      "examples": [
+        "餐饮"
+      ],
+      "type": "string",
+      "x-default": "",
+      "x-note": "看板裁决 6 值枚举（枚举归属 A3）",
+      "x-nullable": false,
+      "x-postgres-type": "varchar(32)",
+      "x-source-system": "用户输入",
+      "x-unit": "—",
+      "x-update-frequency": "实时"
+    },
+    "budget_per_sqm": {
+      "description": "预算租金上限",
+      "examples": [
+        800
+      ],
+      "type": "integer",
+      "x-default": "",
+      "x-nullable": false,
+      "x-postgres-type": "integer",
+      "x-source-system": "用户输入",
+      "x-unit": "元/平方米/月",
+      "x-update-frequency": "实时"
+    },
+    "created_at": {
+      "description": "创建时间",
+      "examples": [
+        "2026-12-05T10:00:00Z"
+      ],
+      "type": "string",
+      "x-default": "now()",
+      "x-nullable": false,
+      "x-postgres-type": "timestamptz",
+      "x-source-system": "系统生成",
+      "x-unit": "—",
+      "x-update-frequency": "实时"
+    },
+    "id": {
+      "description": "主键，自增标识",
+      "examples": [
+        1
+      ],
+      "type": "integer",
+      "x-default": "",
+      "x-note": "GENERATED ALWAYS AS IDENTITY",
+      "x-nullable": false,
+      "x-postgres-type": "bigint",
+      "x-source-system": "系统生成",
+      "x-unit": "—",
+      "x-update-frequency": "实时"
+    },
+    "is_deleted": {
+      "description": "逻辑删除标记",
+      "examples": [
+        false
+      ],
+      "type": "boolean",
+      "x-default": "false",
+      "x-nullable": false,
+      "x-postgres-type": "boolean",
+      "x-source-system": "系统维护",
+      "x-unit": "—",
+      "x-update-frequency": "实时"
+    },
+    "latitude": {
+      "description": "纬度（WGS84）",
+      "examples": [
+        31.2304
+      ],
+      "type": "number",
+      "x-default": "",
+      "x-note": "精度 6 位小数",
+      "x-nullable": false,
+      "x-postgres-type": "double precision",
+      "x-source-system": "用户输入",
+      "x-unit": "度",
+      "x-update-frequency": "实时"
+    },
+    "longitude": {
+      "description": "经度（WGS84）",
+      "examples": [
+        121.4737
+      ],
+      "type": "number",
+      "x-default": "",
+      "x-note": "精度 6 位小数",
+      "x-nullable": false,
+      "x-postgres-type": "double precision",
+      "x-source-system": "用户输入",
+      "x-unit": "度",
+      "x-update-frequency": "实时"
+    },
+    "name": {
+      "description": "候选点位名称",
+      "examples": [
+        "候选点位A"
+      ],
+      "type": "string",
+      "x-default": "",
+      "x-nullable": false,
+      "x-postgres-type": "varchar(128)",
+      "x-source-system": "用户输入",
+      "x-unit": "—",
+      "x-update-frequency": "实时"
+    },
+    "updated_at": {
+      "description": "最后更新时间",
+      "examples": [
+        "2026-12-05T10:00:00Z"
+      ],
+      "type": "string",
+      "x-default": "now()",
+      "x-nullable": false,
+      "x-postgres-type": "timestamptz",
+      "x-source-system": "系统维护",
+      "x-unit": "—",
+      "x-update-frequency": "实时"
+    }
+  },
+  "required": [
+    "id",
+    "name",
+    "longitude",
+    "latitude",
+    "brand_type",
+    "budget_per_sqm",
+    "is_deleted",
+    "created_at",
+    "updated_at"
+  ],
+  "title": "AISSPRO locations 数据契约",
+  "type": "object",
+  "x-columns": [
+    {
+      "default": "",
+      "enum": [],
+      "example": 1,
+      "json_type": "integer",
+      "meaning": "主键，自增标识",
+      "name": "id",
+      "note": "GENERATED ALWAYS AS IDENTITY",
+      "nullable": false,
+      "postgres_type": "bigint",
+      "source_system": "系统生成",
+      "unit": "—",
+      "update_frequency": "实时"
+    },
+    {
+      "default": "",
+      "enum": [],
+      "example": "候选点位A",
+      "json_type": "string",
+      "meaning": "候选点位名称",
+      "name": "name",
+      "note": "",
+      "nullable": false,
+      "postgres_type": "varchar(128)",
+      "source_system": "用户输入",
+      "unit": "—",
+      "update_frequency": "实时"
+    },
+    {
+      "default": "",
+      "enum": [],
+      "example": 121.4737,
+      "json_type": "number",
+      "meaning": "经度（WGS84）",
+      "name": "longitude",
+      "note": "精度 6 位小数",
+      "nullable": false,
+      "postgres_type": "double precision",
+      "source_system": "用户输入",
+      "unit": "度",
+      "update_frequency": "实时"
+    },
+    {
+      "default": "",
+      "enum": [],
+      "example": 31.2304,
+      "json_type": "number",
+      "meaning": "纬度（WGS84）",
+      "name": "latitude",
+      "note": "精度 6 位小数",
+      "nullable": false,
+      "postgres_type": "double precision",
+      "source_system": "用户输入",
+      "unit": "度",
+      "update_frequency": "实时"
+    },
+    {
+      "default": "",
+      "enum": [
+        "餐饮",
+        "零售",
+        "咖啡",
+        "便利店",
+        "服饰",
+        "健身"
+      ],
+      "example": "餐饮",
+      "json_type": "string",
+      "meaning": "品牌业态",
+      "name": "brand_type",
+      "note": "看板裁决 6 值枚举（枚举归属 A3）",
+      "nullable": false,
+      "postgres_type": "varchar(32)",
+      "source_system": "用户输入",
+      "unit": "—",
+      "update_frequency": "实时"
+    },
+    {
+      "default": "",
+      "enum": [],
+      "example": 800,
+      "json_type": "integer",
+      "meaning": "预算租金上限",
+      "name": "budget_per_sqm",
+      "note": "",
+      "nullable": false,
+      "postgres_type": "integer",
+      "source_system": "用户输入",
+      "unit": "元/平方米/月",
+      "update_frequency": "实时"
+    },
+    {
+      "default": "false",
+      "enum": [],
+      "example": false,
+      "json_type": "boolean",
+      "meaning": "逻辑删除标记",
+      "name": "is_deleted",
+      "note": "",
+      "nullable": false,
+      "postgres_type": "boolean",
+      "source_system": "系统维护",
+      "unit": "—",
+      "update_frequency": "实时"
+    },
+    {
+      "default": "now()",
+      "enum": [],
+      "example": "2026-12-05T10:00:00Z",
+      "json_type": "string",
+      "meaning": "创建时间",
+      "name": "created_at",
+      "note": "",
+      "nullable": false,
+      "postgres_type": "timestamptz",
+      "source_system": "系统生成",
+      "unit": "—",
+      "update_frequency": "实时"
+    },
+    {
+      "default": "now()",
+      "enum": [],
+      "example": "2026-12-05T10:00:00Z",
+      "json_type": "string",
+      "meaning": "最后更新时间",
+      "name": "updated_at",
+      "note": "",
+      "nullable": false,
+      "postgres_type": "timestamptz",
+      "source_system": "系统维护",
+      "unit": "—",
+      "update_frequency": "实时"
+    }
+  ],
+  "x-consumers": [
+    "A2 Backend",
+    "A3 AIEngineer",
+    "A1 Frontend"
+  ],
+  "x-frozen": true,
+  "x-indexes": [
+    "PRIMARY KEY (id)",
+    "INDEX idx_locations_brand_type (brand_type)"
+  ],
+  "x-notes": [
+    "看板冻结表：字段以本数据字典为准，Backend 用 Flyway 迁移创建。"
+  ],
+  "x-owner": "A2 Backend（Flyway 建表）；A4 提供字段契约",
+  "x-primary-key": "id",
+  "x-purpose": "承载用户提交的选址评估候选点位，AI 评分结果通过 location_id 关联本表",
+  "x-table": "locations"
+}

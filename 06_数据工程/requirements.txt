@@ -1,0 +1,22 @@
+# AISSPRO 数据工程层依赖
+# Python 3.10+（本机 3.12 可用）
+# 安装：pip install -r requirements.txt
+
+# --- 运行时核心 ---
+pandas>=2.0,<3.0
+numpy>=1.24
+requests>=2.31
+python-dotenv>=1.0
+
+# --- 数据库 ---
+psycopg2-binary>=2.9
+
+# --- 测试 ---
+pytest>=7.4
+
+# --- 可选：生产调度环境安装（本迭代本机未安装，DAG 通过兼容层保持可测） ---
+# apache-airflow>=2.7
+
+# --- 可选：空间分析进阶用法（当前实现仅依赖 PostGIS，未强依赖） ---
+# geopandas>=0.14
+# shapely>=2.0

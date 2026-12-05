@@ -1,0 +1,595 @@
+{
+  "$id": "https://aisspro.local/schemas/population_density.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "行政区划人口密度与消费力画像。为 AI 评分的「客群匹配度（population）」维度提供特征",
+  "properties": {
+    "age_0_14_pct": {
+      "description": "0-14 岁人口占比",
+      "examples": [
+        12.3
+      ],
+      "type": [
+        "number",
+        "null"
+      ],
+      "x-default": "",
+      "x-nullable": true,
+      "x-postgres-type": "numeric(5,2)",
+      "x-source-system": "国家统计局",
+      "x-unit": "%",
+      "x-update-frequency": "月度"
+    },
+    "age_15_64_pct": {
+      "description": "15-64 岁人口占比",
+      "examples": [
+        71.2
+      ],
+      "type": [
+        "number",
+        "null"
+      ],
+      "x-default": "",
+      "x-nullable": true,
+      "x-postgres-type": "numeric(5,2)",
+      "x-source-system": "国家统计局",
+      "x-unit": "%",
+      "x-update-frequency": "月度"
+    },
+    "age_65_plus_pct": {
+      "description": "65 岁以上人口占比",
+      "examples": [
+        16.5
+      ],
+      "type": [
+        "number",
+        "null"
+      ],
+      "x-default": "",
+      "x-nullable": true,
+      "x-postgres-type": "numeric(5,2)",
+      "x-source-system": "国家统计局",
+      "x-unit": "%",
+      "x-update-frequency": "月度"
+    },
+    "avg_annual_income_yuan": {
+      "description": "人均可支配收入",
+      "examples": [
+        98000
+      ],
+      "type": [
+        "integer",
+        "null"
+      ],
+      "x-default": "",
+      "x-nullable": true,
+      "x-postgres-type": "integer",
+      "x-source-system": "国家统计局",
+      "x-unit": "元/年",
+      "x-update-frequency": "月度"
+    },
+    "consumer_power_index": {
+      "description": "消费力指数",
+      "examples": [
+        1.12
+      ],
+      "type": [
+        "number",
+        "null"
+      ],
+      "x-default": "",
+      "x-nullable": true,
+      "x-postgres-type": "numeric(6,3)",
+      "x-source-system": "国家统计局",
+      "x-unit": "无量纲（1.0 为基准）",
+      "x-update-frequency": "月度"
+    },
+    "created_at": {
+      "description": "创建时间",
+      "examples": [
+        "2026-12-05T10:00:00Z"
+      ],
+      "type": "string",
+      "x-default": "now()",
+      "x-nullable": false,
+      "x-postgres-type": "timestamptz",
+      "x-source-system": "系统生成",
+      "x-unit": "—",
+      "x-update-frequency": "实时"
+    },
+    "data_source": {
+      "description": "数据真实性标识",
+      "enum": [
+        "LIVE",
+        "FIXTURE"
+      ],
+      "examples": [
+        "FIXTURE"
+      ],
+      "type": "string",
+      "x-default": "",
+      "x-nullable": false,
+      "x-postgres-type": "varchar(16)",
+      "x-source-system": "系统标记",
+      "x-unit": "—",
+      "x-update-frequency": "实时"
+    },
+    "data_year": {
+      "description": "数据年份",
+      "examples": [
+        2026
+      ],
+      "type": "integer",
+      "x-default": "",
+      "x-nullable": false,
+      "x-postgres-type": "smallint",
+      "x-source-system": "国家统计局",
+      "x-unit": "年",
+      "x-update-frequency": "月度"
+    },
+    "district_code": {
+      "description": "行政区划代码",
+      "examples": [
+        "310000"
+      ],
+      "type": "string",
+      "x-default": "",
+      "x-note": "唯一索引",
+      "x-nullable": false,
+      "x-postgres-type": "varchar(16)",
+      "x-source-system": "国家统计局",
+      "x-unit": "—",
+      "x-update-frequency": "月度"
+    },
+    "district_name": {
+      "description": "行政区划名称",
+      "examples": [
+        "示例区 01"
+      ],
+      "type": "string",
+      "x-default": "",
+      "x-nullable": false,
+      "x-postgres-type": "varchar(64)",
+      "x-source-system": "国家统计局",
+      "x-unit": "—",
+      "x-update-frequency": "月度"
+    },
+    "geom": {
+      "description": "空间坐标（生成列）",
+      "examples": [
+        "POINT(121.4737 31.2304)"
+      ],
+      "type": [
+        "string",
+        "null"
+      ],
+      "x-default": "",
+      "x-nullable": true,
+      "x-postgres-type": "geography(Point,4326)",
+      "x-source-system": "系统派生",
+      "x-unit": "—",
+      "x-update-frequency": "实时"
+    },
+    "id": {
+      "description": "主键，自增标识",
+      "examples": [
+        1
+      ],
+      "type": "integer",
+      "x-default": "",
+      "x-nullable": false,
+      "x-postgres-type": "bigint",
+      "x-source-system": "系统生成",
+      "x-unit": "—",
+      "x-update-frequency": "实时"
+    },
+    "is_deleted": {
+      "description": "逻辑删除标记",
+      "examples": [
+        false
+      ],
+      "type": "boolean",
+      "x-default": "false",
+      "x-nullable": false,
+      "x-postgres-type": "boolean",
+      "x-source-system": "系统维护",
+      "x-unit": "—",
+      "x-update-frequency": "实时"
+    },
+    "latitude": {
+      "description": "纬度（WGS84）",
+      "examples": [
+        31.2304
+      ],
+      "type": "number",
+      "x-default": "",
+      "x-nullable": false,
+      "x-postgres-type": "double precision",
+      "x-source-system": "国家统计局",
+      "x-unit": "度",
+      "x-update-frequency": "月度"
+    },
+    "longitude": {
+      "description": "经度（WGS84）",
+      "examples": [
+        121.4737
+      ],
+      "type": "number",
+      "x-default": "",
+      "x-nullable": false,
+      "x-postgres-type": "double precision",
+      "x-source-system": "国家统计局",
+      "x-unit": "度",
+      "x-update-frequency": "月度"
+    },
+    "population_density": {
+      "description": "人口密度",
+      "examples": [
+        18300.0
+      ],
+      "type": "number",
+      "x-default": "",
+      "x-nullable": false,
+      "x-postgres-type": "double precision",
+      "x-source-system": "国家统计局",
+      "x-unit": "人/平方公里",
+      "x-update-frequency": "月度"
+    },
+    "population_total": {
+      "description": "常住人口",
+      "examples": [
+        420000
+      ],
+      "type": [
+        "integer",
+        "null"
+      ],
+      "x-default": "",
+      "x-nullable": true,
+      "x-postgres-type": "integer",
+      "x-source-system": "国家统计局",
+      "x-unit": "人",
+      "x-update-frequency": "月度"
+    },
+    "source": {
+      "description": "来源系统",
+      "enum": [
+        "AMAP",
+        "BAIDU",
+        "NBS",
+        "FIXTURE"
+      ],
+      "examples": [
+        "NBS"
+      ],
+      "type": "string",
+      "x-default": "",
+      "x-nullable": false,
+      "x-postgres-type": "varchar(16)",
+      "x-source-system": "国家统计局",
+      "x-unit": "—",
+      "x-update-frequency": "月度"
+    },
+    "updated_at": {
+      "description": "最后更新时间",
+      "examples": [
+        "2026-12-05T10:00:00Z"
+      ],
+      "type": "string",
+      "x-default": "now()",
+      "x-nullable": false,
+      "x-postgres-type": "timestamptz",
+      "x-source-system": "系统维护",
+      "x-unit": "—",
+      "x-update-frequency": "实时"
+    }
+  },
+  "required": [
+    "id",
+    "district_code",
+    "district_name",
+    "longitude",
+    "latitude",
+    "population_density",
+    "data_year",
+    "source",
+    "data_source",
+    "is_deleted",
+    "created_at",
+    "updated_at"
+  ],
+  "title": "AISSPRO population_density 数据契约",
+  "type": "object",
+  "x-columns": [
+    {
+      "default": "",
+      "enum": [],
+      "example": 1,
+      "json_type": "integer",
+      "meaning": "主键，自增标识",
+      "name": "id",
+      "note": "",
+      "nullable": false,
+      "postgres_type": "bigint",
+      "source_system": "系统生成",
+      "unit": "—",
+      "update_frequency": "实时"
+    },
+    {
+      "default": "",
+      "enum": [],
+      "example": "310000",
+      "json_type": "string",
+      "meaning": "行政区划代码",
+      "name": "district_code",
+      "note": "唯一索引",
+      "nullable": false,
+      "postgres_type": "varchar(16)",
+      "source_system": "国家统计局",
+      "unit": "—",
+      "update_frequency": "月度"
+    },
+    {
+      "default": "",
+      "enum": [],
+      "example": "示例区 01",
+      "json_type": "string",
+      "meaning": "行政区划名称",
+      "name": "district_name",
+      "note": "",
+      "nullable": false,
+      "postgres_type": "varchar(64)",
+      "source_system": "国家统计局",
+      "unit": "—",
+      "update_frequency": "月度"
+    },
+    {
+      "default": "",
+      "enum": [],
+      "example": 121.4737,
+      "json_type": "number",
+      "meaning": "经度（WGS84）",
+      "name": "longitude",
+      "note": "",
+      "nullable": false,
+      "postgres_type": "double precision",
+      "source_system": "国家统计局",
+      "unit": "度",
+      "update_frequency": "月度"
+    },
+    {
+      "default": "",
+      "enum": [],
+      "example": 31.2304,
+      "json_type": "number",
+      "meaning": "纬度（WGS84）",
+      "name": "latitude",
+      "note": "",
+      "nullable": false,
+      "postgres_type": "double precision",
+      "source_system": "国家统计局",
+      "unit": "度",
+      "update_frequency": "月度"
+    },
+    {
+      "default": "",
+      "enum": [],
+      "example": 18300.0,
+      "json_type": "number",
+      "meaning": "人口密度",
+      "name": "population_density",
+      "note": "",
+      "nullable": false,
+      "postgres_type": "double precision",
+      "source_system": "国家统计局",
+      "unit": "人/平方公里",
+      "update_frequency": "月度"
+    },
+    {
+      "default": "",
+      "enum": [],
+      "example": 420000,
+      "json_type": "integer",
+      "meaning": "常住人口",
+      "name": "population_total",
+      "note": "",
+      "nullable": true,
+      "postgres_type": "integer",
+      "source_system": "国家统计局",
+      "unit": "人",
+      "update_frequency": "月度"
+    },
+    {
+      "default": "",
+      "enum": [],
+      "example": 12.3,
+      "json_type": "number",
+      "meaning": "0-14 岁人口占比",
+      "name": "age_0_14_pct",
+      "note": "",
+      "nullable": true,
+      "postgres_type": "numeric(5,2)",
+      "source_system": "国家统计局",
+      "unit": "%",
+      "update_frequency": "月度"
+    },
+    {
+      "default": "",
+      "enum": [],
+      "example": 71.2,
+      "json_type": "number",
+      "meaning": "15-64 岁人口占比",
+      "name": "age_15_64_pct",
+      "note": "",
+      "nullable": true,
+      "postgres_type": "numeric(5,2)",
+      "source_system": "国家统计局",
+      "unit": "%",
+      "update_frequency": "月度"
+    },
+    {
+      "default": "",
+      "enum": [],
+      "example": 16.5,
+      "json_type": "number",
+      "meaning": "65 岁以上人口占比",
+      "name": "age_65_plus_pct",
+      "note": "",
+      "nullable": true,
+      "postgres_type": "numeric(5,2)",
+      "source_system": "国家统计局",
+      "unit": "%",
+      "update_frequency": "月度"
+    },
+    {
+      "default": "",
+      "enum": [],
+      "example": 98000,
+      "json_type": "integer",
+      "meaning": "人均可支配收入",
+      "name": "avg_annual_income_yuan",
+      "note": "",
+      "nullable": true,
+      "postgres_type": "integer",
+      "source_system": "国家统计局",
+      "unit": "元/年",
+      "update_frequency": "月度"
+    },
+    {
+      "default": "",
+      "enum": [],
+      "example": 1.12,
+      "json_type": "number",
+      "meaning": "消费力指数",
+      "name": "consumer_power_index",
+      "note": "",
+      "nullable": true,
+      "postgres_type": "numeric(6,3)",
+      "source_system": "国家统计局",
+      "unit": "无量纲（1.0 为基准）",
+      "update_frequency": "月度"
+    },
+    {
+      "default": "",
+      "enum": [],
+      "example": 2026,
+      "json_type": "integer",
+      "meaning": "数据年份",
+      "name": "data_year",
+      "note": "",
+      "nullable": false,
+      "postgres_type": "smallint",
+      "source_system": "国家统计局",
+      "unit": "年",
+      "update_frequency": "月度"
+    },
+    {
+      "default": "",
+      "enum": [
+        "AMAP",
+        "BAIDU",
+        "NBS",
+        "FIXTURE"
+      ],
+      "example": "NBS",
+      "json_type": "string",
+      "meaning": "来源系统",
+      "name": "source",
+      "note": "",
+      "nullable": false,
+      "postgres_type": "varchar(16)",
+      "source_system": "国家统计局",
+      "unit": "—",
+      "update_frequency": "月度"
+    },
+    {
+      "default": "",
+      "enum": [
+        "LIVE",
+        "FIXTURE"
+      ],
+      "example": "FIXTURE",
+      "json_type": "string",
+      "meaning": "数据真实性标识",
+      "name": "data_source",
+      "note": "",
+      "nullable": false,
+      "postgres_type": "varchar(16)",
+      "source_system": "系统标记",
+      "unit": "—",
+      "update_frequency": "实时"
+    },
+    {
+      "default": "false",
+      "enum": [],
+      "example": false,
+      "json_type": "boolean",
+      "meaning": "逻辑删除标记",
+      "name": "is_deleted",
+      "note": "",
+      "nullable": false,
+      "postgres_type": "boolean",
+      "source_system": "系统维护",
+      "unit": "—",
+      "update_frequency": "实时"
+    },
+    {
+      "default": "now()",
+      "enum": [],
+      "example": "2026-12-05T10:00:00Z",
+      "json_type": "string",
+      "meaning": "创建时间",
+      "name": "created_at",
+      "note": "",
+      "nullable": false,
+      "postgres_type": "timestamptz",
+      "source_system": "系统生成",
+      "unit": "—",
+      "update_frequency": "实时"
+    },
+    {
+      "default": "now()",
+      "enum": [],
+      "example": "2026-12-05T10:00:00Z",
+      "json_type": "string",
+      "meaning": "最后更新时间",
+      "name": "updated_at",
+      "note": "",
+      "nullable": false,
+      "postgres_type": "timestamptz",
+      "source_system": "系统维护",
+      "unit": "—",
+      "update_frequency": "实时"
+    },
+    {
+      "default": "",
+      "enum": [],
+      "example": "POINT(121.4737 31.2304)",
+      "json_type": "string",
+      "meaning": "空间坐标（生成列）",
+      "name": "geom",
+      "note": "",
+      "nullable": true,
+      "postgres_type": "geography(Point,4326)",
+      "source_system": "系统派生",
+      "unit": "—",
+      "update_frequency": "实时"
+    }
+  ],
+  "x-consumers": [
+    "A3 AIEngineer"
+  ],
+  "x-frozen": false,
+  "x-indexes": [
+    "PRIMARY KEY (id)",
+    "UNIQUE (district_code)",
+    "INDEX idx_population_density_geom (GiST)"
+  ],
+  "x-notes": [
+    "A4 扩展表：AIEngineer 取「population」维度特征的唯一入口。"
+  ],
+  "x-owner": "A4 DataEngineer",
+  "x-primary-key": "id",
+  "x-purpose": "为 AI 评分的「客群匹配度（population）」维度提供特征",
+  "x-table": "population_density"
+}

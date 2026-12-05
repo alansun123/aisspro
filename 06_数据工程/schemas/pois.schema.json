@@ -1,0 +1,381 @@
+{
+  "$id": "https://aisspro.local/schemas/pois.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "POI 基础数据。保存多业态 POI 点位及其 WGS84 坐标，支撑半径圈查询与 POI 密度特征",
+  "properties": {
+    "address": {
+      "description": "详细地址",
+      "examples": [
+        "合成市合成区示例路 103 号"
+      ],
+      "type": [
+        "string",
+        "null"
+      ],
+      "x-default": "",
+      "x-nullable": true,
+      "x-postgres-type": "varchar(256)",
+      "x-source-system": "高德地图 / 百度地图",
+      "x-unit": "—",
+      "x-update-frequency": "每日"
+    },
+    "category": {
+      "description": "统一一级业态",
+      "enum": [
+        "餐饮",
+        "零售",
+        "医疗",
+        "教育",
+        "交通",
+        "办公",
+        "休闲娱乐",
+        "居住"
+      ],
+      "examples": [
+        "餐饮"
+      ],
+      "type": "string",
+      "x-default": "",
+      "x-nullable": false,
+      "x-postgres-type": "varchar(32)",
+      "x-source-system": "高德地图 / 百度地图",
+      "x-unit": "—",
+      "x-update-frequency": "每日"
+    },
+    "created_at": {
+      "description": "创建时间",
+      "examples": [
+        "2026-12-05T10:00:00Z"
+      ],
+      "type": "string",
+      "x-default": "now()",
+      "x-nullable": false,
+      "x-postgres-type": "timestamptz",
+      "x-source-system": "系统生成",
+      "x-unit": "—",
+      "x-update-frequency": "实时"
+    },
+    "geom": {
+      "description": "空间坐标（生成列）",
+      "examples": [
+        "POINT(121.4737 31.2304)"
+      ],
+      "type": [
+        "string",
+        "null"
+      ],
+      "x-default": "",
+      "x-note": "由 longitude/latitude 自动派生的 PostGIS 生成列，非冻结业务字段",
+      "x-nullable": true,
+      "x-postgres-type": "geography(Point,4326)",
+      "x-source-system": "系统派生",
+      "x-unit": "—",
+      "x-update-frequency": "实时"
+    },
+    "id": {
+      "description": "主键，自增标识",
+      "examples": [
+        1
+      ],
+      "type": "integer",
+      "x-default": "",
+      "x-note": "GENERATED ALWAYS AS IDENTITY",
+      "x-nullable": false,
+      "x-postgres-type": "bigint",
+      "x-source-system": "系统生成",
+      "x-unit": "—",
+      "x-update-frequency": "实时"
+    },
+    "is_deleted": {
+      "description": "逻辑删除标记",
+      "examples": [
+        false
+      ],
+      "type": "boolean",
+      "x-default": "false",
+      "x-nullable": false,
+      "x-postgres-type": "boolean",
+      "x-source-system": "系统维护",
+      "x-unit": "—",
+      "x-update-frequency": "实时"
+    },
+    "latitude": {
+      "description": "纬度（WGS84）",
+      "examples": [
+        31.2304
+      ],
+      "type": "number",
+      "x-default": "",
+      "x-nullable": false,
+      "x-postgres-type": "double precision",
+      "x-source-system": "高德地图 / 百度地图",
+      "x-unit": "度",
+      "x-update-frequency": "每日"
+    },
+    "longitude": {
+      "description": "经度（WGS84）",
+      "examples": [
+        121.4737
+      ],
+      "type": "number",
+      "x-default": "",
+      "x-note": "GCJ-02 / BD-09 由适配层统一纠偏",
+      "x-nullable": false,
+      "x-postgres-type": "double precision",
+      "x-source-system": "高德地图 / 百度地图",
+      "x-unit": "度",
+      "x-update-frequency": "每日"
+    },
+    "name": {
+      "description": "POI 名称",
+      "examples": [
+        "示例餐饮 001"
+      ],
+      "type": "string",
+      "x-default": "",
+      "x-nullable": false,
+      "x-postgres-type": "varchar(128)",
+      "x-source-system": "高德地图 / 百度地图",
+      "x-unit": "—",
+      "x-update-frequency": "每日"
+    },
+    "source": {
+      "description": "来源系统",
+      "enum": [
+        "AMAP",
+        "BAIDU",
+        "NBS",
+        "FIXTURE"
+      ],
+      "examples": [
+        "AMAP"
+      ],
+      "type": "string",
+      "x-default": "",
+      "x-note": "FIXTURE 表示合成数据；接口响应 data_source 由 aisspro_data_source() 映射",
+      "x-nullable": false,
+      "x-postgres-type": "varchar(16)",
+      "x-source-system": "高德地图 / 百度地图",
+      "x-unit": "—",
+      "x-update-frequency": "每日"
+    },
+    "updated_at": {
+      "description": "最后更新时间",
+      "examples": [
+        "2026-12-05T10:00:00Z"
+      ],
+      "type": "string",
+      "x-default": "now()",
+      "x-nullable": false,
+      "x-postgres-type": "timestamptz",
+      "x-source-system": "系统维护",
+      "x-unit": "—",
+      "x-update-frequency": "实时"
+    }
+  },
+  "required": [
+    "id",
+    "name",
+    "category",
+    "longitude",
+    "latitude",
+    "source",
+    "is_deleted",
+    "created_at",
+    "updated_at"
+  ],
+  "title": "AISSPRO pois 数据契约",
+  "type": "object",
+  "x-columns": [
+    {
+      "default": "",
+      "enum": [],
+      "example": 1,
+      "json_type": "integer",
+      "meaning": "主键，自增标识",
+      "name": "id",
+      "note": "GENERATED ALWAYS AS IDENTITY",
+      "nullable": false,
+      "postgres_type": "bigint",
+      "source_system": "系统生成",
+      "unit": "—",
+      "update_frequency": "实时"
+    },
+    {
+      "default": "",
+      "enum": [],
+      "example": "示例餐饮 001",
+      "json_type": "string",
+      "meaning": "POI 名称",
+      "name": "name",
+      "note": "",
+      "nullable": false,
+      "postgres_type": "varchar(128)",
+      "source_system": "高德地图 / 百度地图",
+      "unit": "—",
+      "update_frequency": "每日"
+    },
+    {
+      "default": "",
+      "enum": [
+        "餐饮",
+        "零售",
+        "医疗",
+        "教育",
+        "交通",
+        "办公",
+        "休闲娱乐",
+        "居住"
+      ],
+      "example": "餐饮",
+      "json_type": "string",
+      "meaning": "统一一级业态",
+      "name": "category",
+      "note": "",
+      "nullable": false,
+      "postgres_type": "varchar(32)",
+      "source_system": "高德地图 / 百度地图",
+      "unit": "—",
+      "update_frequency": "每日"
+    },
+    {
+      "default": "",
+      "enum": [],
+      "example": 121.4737,
+      "json_type": "number",
+      "meaning": "经度（WGS84）",
+      "name": "longitude",
+      "note": "GCJ-02 / BD-09 由适配层统一纠偏",
+      "nullable": false,
+      "postgres_type": "double precision",
+      "source_system": "高德地图 / 百度地图",
+      "unit": "度",
+      "update_frequency": "每日"
+    },
+    {
+      "default": "",
+      "enum": [],
+      "example": 31.2304,
+      "json_type": "number",
+      "meaning": "纬度（WGS84）",
+      "name": "latitude",
+      "note": "",
+      "nullable": false,
+      "postgres_type": "double precision",
+      "source_system": "高德地图 / 百度地图",
+      "unit": "度",
+      "update_frequency": "每日"
+    },
+    {
+      "default": "",
+      "enum": [],
+      "example": "合成市合成区示例路 103 号",
+      "json_type": "string",
+      "meaning": "详细地址",
+      "name": "address",
+      "note": "",
+      "nullable": true,
+      "postgres_type": "varchar(256)",
+      "source_system": "高德地图 / 百度地图",
+      "unit": "—",
+      "update_frequency": "每日"
+    },
+    {
+      "default": "",
+      "enum": [
+        "AMAP",
+        "BAIDU",
+        "NBS",
+        "FIXTURE"
+      ],
+      "example": "AMAP",
+      "json_type": "string",
+      "meaning": "来源系统",
+      "name": "source",
+      "note": "FIXTURE 表示合成数据；接口响应 data_source 由 aisspro_data_source() 映射",
+      "nullable": false,
+      "postgres_type": "varchar(16)",
+      "source_system": "高德地图 / 百度地图",
+      "unit": "—",
+      "update_frequency": "每日"
+    },
+    {
+      "default": "false",
+      "enum": [],
+      "example": false,
+      "json_type": "boolean",
+      "meaning": "逻辑删除标记",
+      "name": "is_deleted",
+      "note": "",
+      "nullable": false,
+      "postgres_type": "boolean",
+      "source_system": "系统维护",
+      "unit": "—",
+      "update_frequency": "实时"
+    },
+    {
+      "default": "now()",
+      "enum": [],
+      "example": "2026-12-05T10:00:00Z",
+      "json_type": "string",
+      "meaning": "创建时间",
+      "name": "created_at",
+      "note": "",
+      "nullable": false,
+      "postgres_type": "timestamptz",
+      "source_system": "系统生成",
+      "unit": "—",
+      "update_frequency": "实时"
+    },
+    {
+      "default": "now()",
+      "enum": [],
+      "example": "2026-12-05T10:00:00Z",
+      "json_type": "string",
+      "meaning": "最后更新时间",
+      "name": "updated_at",
+      "note": "",
+      "nullable": false,
+      "postgres_type": "timestamptz",
+      "source_system": "系统维护",
+      "unit": "—",
+      "update_frequency": "实时"
+    },
+    {
+      "default": "",
+      "enum": [],
+      "example": "POINT(121.4737 31.2304)",
+      "json_type": "string",
+      "meaning": "空间坐标（生成列）",
+      "name": "geom",
+      "note": "由 longitude/latitude 自动派生的 PostGIS 生成列，非冻结业务字段",
+      "nullable": true,
+      "postgres_type": "geography(Point,4326)",
+      "source_system": "系统派生",
+      "unit": "—",
+      "update_frequency": "实时"
+    }
+  ],
+  "x-consumers": [
+    "A2 Backend",
+    "A3 AIEngineer",
+    "A1 Frontend"
+  ],
+  "x-frozen": true,
+  "x-indexes": [
+    "PRIMARY KEY (id)",
+    "INDEX idx_pois_geom (GiST, geom)",
+    "INDEX idx_pois_category (category, is_deleted)",
+    "INDEX idx_pois_source (source)",
+    "INDEX idx_pois_name_trgm (GIN, name gin_trgm_ops)"
+  ],
+  "x-notes": [
+    "看板冻结表：冻结字段 10 个，geom 为 PostGIS 生成列（附加，不改变冻结字段集合）。",
+    "半径圈查询函数：pois_within_radius / pois_within_500m / pois_within_1km / pois_within_3km。"
+  ],
+  "x-owner": "A4 DataEngineer（DDL：06_数据工程/db/ddl/002_core_tables.sql）",
+  "x-primary-key": "id",
+  "x-purpose": "保存多业态 POI 点位及其 WGS84 坐标，支撑半径圈查询与 POI 密度特征",
+  "x-table": "pois"
+}

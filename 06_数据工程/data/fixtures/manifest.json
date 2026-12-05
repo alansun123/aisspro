@@ -1,0 +1,120 @@
+{
+  "banner": "SYNTHETIC DATA",
+  "coordinate_system": "WGS84",
+  "data_source": "FIXTURE",
+  "disclaimer": "本文件内全部数据均为程序生成的合成数据，不是真实世界数据。",
+  "files": {
+    "competitors.csv": {
+      "columns": [
+        "competitor_key",
+        "brand_name",
+        "brand_type",
+        "store_name",
+        "category",
+        "longitude",
+        "latitude",
+        "rating",
+        "review_count",
+        "estimated_daily_traffic",
+        "avg_order_value_yuan",
+        "business_area_sqm",
+        "source",
+        "data_source",
+        "snapshot_date"
+      ],
+      "rows": 320,
+      "sha256": "2187e2a577c6cc88604ccded0ea6d40d24022adcc007534af39f0d1ec5743ff1"
+    },
+    "pois.csv": {
+      "columns": [
+        "poi_key",
+        "name",
+        "category",
+        "sub_category",
+        "longitude",
+        "latitude",
+        "address",
+        "source",
+        "data_source",
+        "origin_hint",
+        "rating",
+        "review_count",
+        "business_area_sqm",
+        "tel",
+        "open_hours",
+        "snapshot_date"
+      ],
+      "rows": 1500,
+      "sha256": "486418d7ac728b5ccd0999899070daae76d690b2ac06aacbc11125198577e4ec"
+    },
+    "population_density.csv": {
+      "columns": [
+        "district_code",
+        "district_name",
+        "longitude",
+        "latitude",
+        "population_density",
+        "population_total",
+        "age_0_14_pct",
+        "age_15_64_pct",
+        "age_65_plus_pct",
+        "avg_annual_income_yuan",
+        "consumer_power_index",
+        "data_year",
+        "source",
+        "data_source",
+        "snapshot_date"
+      ],
+      "rows": 8,
+      "sha256": "186027b7aaa530f40b4634893c3eb649381a87d89257fab5abb5fbc6d4e3f302"
+    },
+    "rent_samples.csv": {
+      "columns": [
+        "rent_key",
+        "area_name",
+        "longitude",
+        "latitude",
+        "rent_per_sqm",
+        "property_type",
+        "floor_level",
+        "area_sqm",
+        "data_month",
+        "source",
+        "data_source",
+        "snapshot_date"
+      ],
+      "rows": 420,
+      "sha256": "8985f7cd79e6a2b68203c9bd8c3fab27371a01063c24c1bd19413ed8d20498b3"
+    },
+    "transport_stations.csv": {
+      "columns": [
+        "station_key",
+        "station_name",
+        "station_type",
+        "line_name",
+        "longitude",
+        "latitude",
+        "daily_passenger_flow",
+        "exit_count",
+        "service_hours",
+        "source",
+        "data_source",
+        "snapshot_date"
+      ],
+      "rows": 160,
+      "sha256": "567a5e220ccb938de2e35be799e80b116b1cab6b9668c357a0a39546a1c9d884"
+    }
+  },
+  "generator": "scripts/seed_fixtures.py",
+  "generator_version": "0.1.0",
+  "random_seed": 20261205,
+  "row_counts": {
+    "competitors.csv": 320,
+    "pois.csv": 1500,
+    "population_density.csv": 8,
+    "rent_samples.csv": 420,
+    "transport_stations.csv": 160
+  },
+  "snapshot_date": "2026-12-05",
+  "synthetic": true
+}

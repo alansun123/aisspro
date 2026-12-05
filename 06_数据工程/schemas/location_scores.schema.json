@@ -1,0 +1,339 @@
+{
+  "$id": "https://aisspro.local/schemas/location_scores.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "选址评分结果（维度用 JSONB 存储）。保存 AI 评分服务输出的综合得分、五维分解与风险等级，支持方案对比",
+  "properties": {
+    "created_at": {
+      "description": "创建时间",
+      "examples": [
+        "2026-12-05T10:00:00Z"
+      ],
+      "type": "string",
+      "x-default": "now()",
+      "x-nullable": false,
+      "x-postgres-type": "timestamptz",
+      "x-source-system": "系统生成",
+      "x-unit": "—",
+      "x-update-frequency": "实时"
+    },
+    "dimensions": {
+      "description": "五维评分分解",
+      "examples": [
+        [
+          {
+            "code": "traffic",
+            "contribution": 26.4,
+            "label": "人流量",
+            "score": 88.0,
+            "weight": 0.3
+          }
+        ]
+      ],
+      "type": "object",
+      "x-default": "",
+      "x-note": "维度项：code/label/score/weight/contribution",
+      "x-nullable": false,
+      "x-postgres-type": "jsonb",
+      "x-source-system": "AI 评分服务",
+      "x-unit": "—",
+      "x-update-frequency": "实时"
+    },
+    "evaluated_at": {
+      "description": "评分计算时间",
+      "examples": [
+        "2026-12-05T10:00:00Z"
+      ],
+      "type": "string",
+      "x-default": "",
+      "x-nullable": false,
+      "x-postgres-type": "timestamptz",
+      "x-source-system": "AI 评分服务",
+      "x-unit": "—",
+      "x-update-frequency": "实时"
+    },
+    "id": {
+      "description": "主键，自增标识",
+      "examples": [
+        1
+      ],
+      "type": "integer",
+      "x-default": "",
+      "x-note": "GENERATED ALWAYS AS IDENTITY",
+      "x-nullable": false,
+      "x-postgres-type": "bigint",
+      "x-source-system": "系统生成",
+      "x-unit": "—",
+      "x-update-frequency": "实时"
+    },
+    "is_deleted": {
+      "description": "逻辑删除标记",
+      "examples": [
+        false
+      ],
+      "type": "boolean",
+      "x-default": "false",
+      "x-nullable": false,
+      "x-postgres-type": "boolean",
+      "x-source-system": "系统维护",
+      "x-unit": "—",
+      "x-update-frequency": "实时"
+    },
+    "location_id": {
+      "description": "关联候选点位",
+      "examples": [
+        1
+      ],
+      "type": "integer",
+      "x-default": "",
+      "x-note": "外键 → locations.id",
+      "x-nullable": false,
+      "x-postgres-type": "bigint",
+      "x-source-system": "系统生成",
+      "x-unit": "—",
+      "x-update-frequency": "实时"
+    },
+    "model_version": {
+      "description": "模型版本号",
+      "examples": [
+        "xgb-loc-v1"
+      ],
+      "type": "string",
+      "x-default": "",
+      "x-nullable": false,
+      "x-postgres-type": "varchar(64)",
+      "x-source-system": "AI 评分服务",
+      "x-unit": "—",
+      "x-update-frequency": "实时"
+    },
+    "risk_level": {
+      "description": "风险等级",
+      "enum": [
+        "LOW",
+        "MEDIUM",
+        "HIGH"
+      ],
+      "examples": [
+        "LOW"
+      ],
+      "type": "string",
+      "x-default": "",
+      "x-nullable": false,
+      "x-postgres-type": "varchar(8)",
+      "x-source-system": "AI 评分服务",
+      "x-unit": "—",
+      "x-update-frequency": "实时"
+    },
+    "total_score": {
+      "description": "综合评分",
+      "examples": [
+        82.5
+      ],
+      "type": "number",
+      "x-default": "",
+      "x-note": "取值范围 0–100",
+      "x-nullable": false,
+      "x-postgres-type": "numeric(5,2)",
+      "x-source-system": "AI 评分服务",
+      "x-unit": "分",
+      "x-update-frequency": "实时"
+    },
+    "updated_at": {
+      "description": "最后更新时间",
+      "examples": [
+        "2026-12-05T10:00:00Z"
+      ],
+      "type": "string",
+      "x-default": "now()",
+      "x-nullable": false,
+      "x-postgres-type": "timestamptz",
+      "x-source-system": "系统维护",
+      "x-unit": "—",
+      "x-update-frequency": "实时"
+    }
+  },
+  "required": [
+    "id",
+    "location_id",
+    "total_score",
+    "dimensions",
+    "model_version",
+    "risk_level",
+    "evaluated_at",
+    "is_deleted",
+    "created_at",
+    "updated_at"
+  ],
+  "title": "AISSPRO location_scores 数据契约",
+  "type": "object",
+  "x-columns": [
+    {
+      "default": "",
+      "enum": [],
+      "example": 1,
+      "json_type": "integer",
+      "meaning": "主键，自增标识",
+      "name": "id",
+      "note": "GENERATED ALWAYS AS IDENTITY",
+      "nullable": false,
+      "postgres_type": "bigint",
+      "source_system": "系统生成",
+      "unit": "—",
+      "update_frequency": "实时"
+    },
+    {
+      "default": "",
+      "enum": [],
+      "example": 1,
+      "json_type": "integer",
+      "meaning": "关联候选点位",
+      "name": "location_id",
+      "note": "外键 → locations.id",
+      "nullable": false,
+      "postgres_type": "bigint",
+      "source_system": "系统生成",
+      "unit": "—",
+      "update_frequency": "实时"
+    },
+    {
+      "default": "",
+      "enum": [],
+      "example": 82.5,
+      "json_type": "number",
+      "meaning": "综合评分",
+      "name": "total_score",
+      "note": "取值范围 0–100",
+      "nullable": false,
+      "postgres_type": "numeric(5,2)",
+      "source_system": "AI 评分服务",
+      "unit": "分",
+      "update_frequency": "实时"
+    },
+    {
+      "default": "",
+      "enum": [],
+      "example": [
+        {
+          "code": "traffic",
+          "contribution": 26.4,
+          "label": "人流量",
+          "score": 88.0,
+          "weight": 0.3
+        }
+      ],
+      "json_type": "object",
+      "meaning": "五维评分分解",
+      "name": "dimensions",
+      "note": "维度项：code/label/score/weight/contribution",
+      "nullable": false,
+      "postgres_type": "jsonb",
+      "source_system": "AI 评分服务",
+      "unit": "—",
+      "update_frequency": "实时"
+    },
+    {
+      "default": "",
+      "enum": [],
+      "example": "xgb-loc-v1",
+      "json_type": "string",
+      "meaning": "模型版本号",
+      "name": "model_version",
+      "note": "",
+      "nullable": false,
+      "postgres_type": "varchar(64)",
+      "source_system": "AI 评分服务",
+      "unit": "—",
+      "update_frequency": "实时"
+    },
+    {
+      "default": "",
+      "enum": [
+        "LOW",
+        "MEDIUM",
+        "HIGH"
+      ],
+      "example": "LOW",
+      "json_type": "string",
+      "meaning": "风险等级",
+      "name": "risk_level",
+      "note": "",
+      "nullable": false,
+      "postgres_type": "varchar(8)",
+      "source_system": "AI 评分服务",
+      "unit": "—",
+      "update_frequency": "实时"
+    },
+    {
+      "default": "",
+      "enum": [],
+      "example": "2026-12-05T10:00:00Z",
+      "json_type": "string",
+      "meaning": "评分计算时间",
+      "name": "evaluated_at",
+      "note": "",
+      "nullable": false,
+      "postgres_type": "timestamptz",
+      "source_system": "AI 评分服务",
+      "unit": "—",
+      "update_frequency": "实时"
+    },
+    {
+      "default": "false",
+      "enum": [],
+      "example": false,
+      "json_type": "boolean",
+      "meaning": "逻辑删除标记",
+      "name": "is_deleted",
+      "note": "",
+      "nullable": false,
+      "postgres_type": "boolean",
+      "source_system": "系统维护",
+      "unit": "—",
+      "update_frequency": "实时"
+    },
+    {
+      "default": "now()",
+      "enum": [],
+      "example": "2026-12-05T10:00:00Z",
+      "json_type": "string",
+      "meaning": "创建时间",
+      "name": "created_at",
+      "note": "",
+      "nullable": false,
+      "postgres_type": "timestamptz",
+      "source_system": "系统生成",
+      "unit": "—",
+      "update_frequency": "实时"
+    },
+    {
+      "default": "now()",
+      "enum": [],
+      "example": "2026-12-05T10:00:00Z",
+      "json_type": "string",
+      "meaning": "最后更新时间",
+      "name": "updated_at",
+      "note": "",
+      "nullable": false,
+      "postgres_type": "timestamptz",
+      "source_system": "系统维护",
+      "unit": "—",
+      "update_frequency": "实时"
+    }
+  ],
+  "x-consumers": [
+    "A2 Backend",
+    "A1 Frontend"
+  ],
+  "x-frozen": true,
+  "x-indexes": [
+    "PRIMARY KEY (id)",
+    "INDEX idx_location_scores_location_id (location_id)"
+  ],
+  "x-notes": [
+    "看板冻结表：字段以本数据字典为准，Backend 用 Flyway 迁移创建。"
+  ],
+  "x-owner": "A2 Backend（Flyway 建表）；A4 提供字段契约",
+  "x-primary-key": "id",
+  "x-purpose": "保存 AI 评分服务输出的综合得分、五维分解与风险等级，支持方案对比",
+  "x-table": "location_scores"
+}
