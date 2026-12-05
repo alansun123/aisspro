@@ -30,7 +30,15 @@ from fastapi.responses import JSONResponse
 
 from . import __version__
 from .artifacts import bundle_exists, load_bundle, utc_now_iso
-from .config import ARTIFACT_DIR, HOST, LOG_LEVEL, MAX_CANDIDATES, PORT, TRAINING_DATA_SOURCE
+from .config import (
+    ARTIFACT_DIR,
+    HOST,
+    LOG_LEVEL,
+    MAX_CANDIDATES,
+    MODEL_VERSION,
+    PORT,
+    TRAINING_DATA_SOURCE,
+)
 from .features import DEFAULT_WEIGHTS, DIMENSION_LABELS, dimension_spec_as_dicts
 from .schemas import ErrorResponse, HealthResponse, ScoreRequest, ScoreResponse
 from .scoring import ScoringError, ScoringService
@@ -75,6 +83,16 @@ async def lifespan(_: FastAPI):
                 bundle.algorithm,
                 ARTIFACT_DIR,
             )
+            # 一致性提示：运行时的权威版本号是模型产物中的版本号（bundle.model_version），
+            # 它由训练脚本从 config.MODEL_VERSION 写入。两者不一致说明产物与当前代码
+            # 不同源（例如部署了旧产物），仅告警不阻断，但需重新训练以消除歧义。
+            if bundle.model_version != MODEL_VERSION:
+                logger.warning(
+                    "模型产物版本号 %s 与当前 config.MODEL_VERSION %s 不一致；"
+                    "响应返回产物中的版本号。请执行 models/train.py 重新生成产物。",
+                    bundle.model_version,
+                    MODEL_VERSION,
+                )
         except Exception as exc:  # noqa: BLE001 - 启动期兜底，避免服务直接退出
             _STATE["service"] = None
             _STATE["error"] = str(exc)

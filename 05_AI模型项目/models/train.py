@@ -49,7 +49,12 @@ from sklearn.metrics import (  # noqa: E402
 from sklearn.model_selection import train_test_split  # noqa: E402
 
 from aisspro_ai.artifacts import ModelBundle, save_bundle, utc_now_iso  # noqa: E402
-from aisspro_ai.config import DEFAULT_ARTIFACT_DIR, RANDOM_SEED  # noqa: E402
+from aisspro_ai.config import (  # noqa: E402
+    DEFAULT_ARTIFACT_DIR,
+    MODEL_VERSION,
+    MODEL_VERSION_ALGORITHM,
+    RANDOM_SEED,
+)
 from aisspro_ai.features import (  # noqa: E402
     DEFAULT_WEIGHTS,
     DIMENSIONS,
@@ -501,7 +506,23 @@ def main() -> None:
         print(f"  {item['feature']:<26} {item['importance']:.4f}")
 
     # —— 6. 产出模型包 ——
-    model_version = f"{winner_key}-loc-v1"
+    # 版本号取自 config.MODEL_VERSION（唯一来源），并校验其与胜出算法自洽。
+    # 修复缺陷 D-001：此前版本号由算法名拼装（xgboost-loc-v1），
+    # 与看板冻结契约及 A2 的 expected-model-version（xgb-loc-v1）不一致。
+    model_version = MODEL_VERSION
+    expected_algorithm = MODEL_VERSION_ALGORITHM.get(model_version)
+    if expected_algorithm is None:
+        raise RuntimeError(
+            f"版本号 {model_version} 未登记在 MODEL_VERSION_ALGORITHM 中，"
+            "请先在 aisspro_ai/config.py 登记该版本号对应的算法标识"
+        )
+    if expected_algorithm != winner_key:
+        raise RuntimeError(
+            f"胜出算法为 {winner_key}，但冻结版本号 {model_version} 对应算法 {expected_algorithm}，"
+            "二者不自洽。版本号由看板冻结契约钉死，模型选型变更须报 Chief 批准、"
+            "登记看板后再同步修改 config.MODEL_VERSION 与 MODEL_VERSION_ALGORITHM"
+        )
+    print(f"[版本] {model_version}（算法 {winner_key}，与冻结契约一致）")
     metadata: Dict[str, Any] = {
         "model_version": model_version,
         "algorithm": winner_key,

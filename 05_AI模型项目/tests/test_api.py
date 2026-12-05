@@ -55,6 +55,50 @@ def test_health_ok(client):
     assert body["model_version"]
 
 
+# ---------------------------------------------------------------------------
+# 模型版本一致性（缺陷 D-001 回归）
+# ---------------------------------------------------------------------------
+
+
+def test_model_version_matches_frozen_contract():
+    """版本号必须等于看板冻结契约钉死的 xgb-loc-v1。"""
+    from aisspro_ai.config import MODEL_VERSION
+
+    assert MODEL_VERSION == "xgb-loc-v1", (
+        f"版本号偏离冻结契约：{MODEL_VERSION}，看板接口 2 与 A2 的 "
+        "expected-model-version 均为 xgb-loc-v1"
+    )
+
+
+def test_artifact_version_matches_config():
+    """模型产物中的版本号必须与 config.MODEL_VERSION 一致（单一来源）。"""
+    from aisspro_ai.artifacts import load_bundle
+    from aisspro_ai.config import MODEL_VERSION
+
+    bundle = load_bundle()
+    assert bundle.model_version == MODEL_VERSION
+    assert bundle.metadata["model_version"] == MODEL_VERSION
+
+
+def test_artifact_version_algorithm_consistent():
+    """版本号登记的算法必须与产物中的算法标识一致。"""
+    from aisspro_ai.artifacts import load_bundle
+    from aisspro_ai.config import MODEL_VERSION, MODEL_VERSION_ALGORITHM
+
+    bundle = load_bundle()
+    assert MODEL_VERSION_ALGORITHM[MODEL_VERSION] == bundle.algorithm
+
+
+def test_health_and_score_return_same_model_version(client):
+    """/health 与 /api/v1/ai/score 必须返回同一个模型版本号。"""
+    health_version = client.get("/health").json()["model_version"]
+    score_version = client.post("/api/v1/ai/score", json={"candidates": [CANDIDATE]}).json()[
+        "model_version"
+    ]
+    assert health_version == score_version
+    assert health_version == "xgb-loc-v1"
+
+
 def test_dimension_models_are_distinct_objects():
     """各维度回归器必须是不同对象（防止 5 个维度共用一个模型的缺陷）。"""
     from aisspro_ai.artifacts import load_bundle

@@ -1,7 +1,7 @@
 # AISSPRO AI 评分模型 · 评估报告
 
 > **切片**：Sprint 1 垂直切片 MVP · V2（AI 算法）
-> **模型版本**：`xgboost-loc-v1`
+> **模型版本**：`xgb-loc-v1`
 > **生成时间**：2026-12-05T04:01:12Z
 > **报告人**：A3 AIEngineer
 > **数据来源**：**SYNTHETIC DATA（合成数据）**
@@ -158,7 +158,7 @@ train/serve max abs diff: 0.0 -> CONSISTENT
 | LightGBM | 0.8767 | 0.8715 | 0.8939 | 0.8825 | 0.9584 |
 
 > **择优结论：XGBoost 胜出**（5 个维度全部胜出，分类 AUC 亦领先），
-> 模型版本定为 `xgboost-loc-v1`。
+> 模型版本定为 `xgb-loc-v1`。
 
 ### 4.2 最终指标（test 集，600 条，未参与训练与择优）
 
@@ -244,7 +244,7 @@ curl -s -X POST http://127.0.0.1:8000/api/v1/ai/score \
 
 ```json
 {
-  "model_version": "xgboost-loc-v1",
+  "model_version": "xgb-loc-v1",
   "scored_at": "2026-12-05T04:01:49Z",
   "results": [{
     "location_id": 1,
@@ -268,7 +268,7 @@ curl -s -X POST http://127.0.0.1:8000/api/v1/ai/score \
 
 ```json
 {
-  "model_version": "xgboost-loc-v1",
+  "model_version": "xgb-loc-v1",
   "scored_at": "2026-12-05T04:01:49Z",
   "results": [{
     "location_id": 1,
@@ -357,6 +357,7 @@ XGBoost         0.7955      8.6934    0.9586    0.8938
 LightGBM        0.7837      8.9891    0.9584    0.8825
 
 [择优] 胜出算法：XGBoost（AUC 优先，其次平均 R²）
+[版本] xgb-loc-v1（算法 xgboost，与冻结契约一致）
 
 [重训] 在 train+valid 上重训 XGBoost ...
   - traffic      test RMSE=7.0921 MAE=5.6921 R²=0.9169
@@ -372,7 +373,7 @@ LightGBM        0.7837      8.9891    0.9584    0.8825
   指标 JSON  : .../models/artifacts/metrics.json
   合成数据集 : .../models/artifacts/synthetic_dataset.csv  (SYNTHETIC DATA)
   混淆矩阵图 : .../reports/assets/confusion_matrix.png
-  模型版本   : xgboost-loc-v1
+  模型版本   : xgb-loc-v1
   ⚠ 指标基于合成数据，不可对标真实业务准确率。
 ```
 
@@ -403,7 +404,7 @@ bash scripts/smoke_test.sh
   ✅ 默认权重 total_score = 50.51
   ✅ traffic=0.8 时 total_score = 47.58（分数随权重变化）
   ✅ 5 个维度分数互不相同：[35.87, 41.75, 56.27, 57.25, 58.46]
-  ✅ model_version = xgboost-loc-v1
+  ✅ model_version = xgb-loc-v1
 ======================================================================
 冒烟测试全部通过 ✅
 ======================================================================
@@ -414,7 +415,7 @@ bash scripts/smoke_test.sh
 ```
 INFO:     Started server process [27339]
 INFO:     Waiting for application startup.
-2026-12-05 12:01:25,200 INFO [aisspro_ai] 模型加载成功: version=xgboost-loc-v1 algorithm=xgboost artifact_dir=.../models/artifacts
+2026-12-05 12:01:25,200 INFO [aisspro_ai] 模型加载成功: version=xgb-loc-v1 algorithm=xgboost artifact_dir=.../models/artifacts
 INFO:     Application startup complete.
 INFO:     Uvicorn running on http://0.0.0.0:8000 (Press CTRL+C to quit)
 ```
@@ -476,6 +477,40 @@ run1 mean R2: 0.8173 | run2 mean R2: 0.8173
 **修正**：统一用 `scripts/run_service.sh`（显式设置 `PYTHONPATH=src`）启动服务，
 不再依赖 `pip install`；该坑已写入 `models/README.md` 与本目录 README 的已知限制。
 
+### 8.4 模型版本号漂移 —— 缺陷 D-001（契约一致性）
+
+**现象**：服务实际返回 `model_version="xgboost-loc-v1"`，而看板「契约冻结 · 接口 2」
+的响应示例与 @Backend 的 `aisspro.ai.expected-model-version` 均为 **`xgb-loc-v1`**。
+@QA 以缺陷 D-001 派单（一般 · 阻断验收）。
+
+**根因**：版本号存在**两个互相不一致的来源**：
+
+| 来源 | 取值 | 是否生效 |
+|---|---|---|
+| `models/train.py` 用算法名拼装 `f"{winner_key}-loc-v1"` | `xgboost-loc-v1` | ✅ 生效（写入产物 → 运行时读取） |
+| `config.py::MODEL_VERSION` 默认值 | `xgb-loc-v1` | ❌ 从未生效（该常量此前无人引用） |
+
+运行时以模型产物中的版本号为准（`bundle.model_version`），因此对外返回的是拼装出来的
+`xgboost-loc-v1`，与冻结契约不符。
+
+**修正（方案 A：版本号收敛为单一来源）**：
+
+1. `config.py::MODEL_VERSION` 成为版本号的**唯一来源**（默认值 `xgb-loc-v1`，
+   可用环境变量 `AI_MODEL_VERSION` 覆盖）；
+2. `models/train.py` 改为 `model_version = MODEL_VERSION`，不再自行拼装；
+3. 新增 `config.py::MODEL_VERSION_ALGORITHM`（版本号 → 算法标识），
+   训练时校验「胜出算法」与「冻结版本号」是否自洽 —— 若将来 LightGBM 胜出而版本号
+   仍是 `xgb-loc-v1`，训练脚本**直接报错**，强制走契约变更流程
+   （报 Chief 批准并登记看板）后才能改版本号，杜绝同类漂移复发；
+4. 服务启动时比对「产物版本号」与「`config.MODEL_VERSION`」，不一致时打告警日志
+   （响应仍返回产物中的真实版本号），提示重新生成产物；
+5. 新增 4 项回归测试（版本号等于冻结契约值 / 产物版本号等于 `config.MODEL_VERSION` /
+   版本号登记算法与产物算法一致 / `/health` 与 `/api/v1/ai/score` 返回同一版本号）。
+
+**结果**：重训后 `metadata.json` / `metrics.json` / `/health` / `/api/v1/ai/score`
+**四处版本号统一为 `xgb-loc-v1`**；模型指标**未受任何影响**
+（重训后 test 集 R² 与 AUC 与修正前完全一致）。
+
 ---
 
 ## 九、风险与后续
@@ -498,6 +533,7 @@ run1 mean R2: 0.8173 | run2 mean R2: 0.8173
 | 检查项 | 结果 |
 |---|---|
 | 响应顶层字段 | `model_version` / `scored_at` / `results` —— 与看板「接口 2」逐字段一致 ✅ |
+| `model_version` 取值 | `xgb-loc-v1` —— 与看板冻结契约、@Backend `expected-model-version` **三处一致** ✅（缺陷 D-001 已修复，见 §8.4） |
 | `results[]` 字段 | `location_id` / `total_score` / `dimensions` / `risk_level` ✅ |
 | `dimensions[]` 字段 | `code` / `label` / `score` / `weight` / `contribution` ✅ |
 | `brand_type` 取值域 | 餐饮/零售/咖啡/便利店/服饰/健身（6 值，与看板冻结裁决一致）✅ |

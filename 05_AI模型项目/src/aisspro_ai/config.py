@@ -6,6 +6,7 @@
 
 import os
 from pathlib import Path
+from typing import Dict
 
 # --------------------------------------------------------------------------------------
 # 路径常量
@@ -48,8 +49,24 @@ RANDOM_SEED = int(os.environ.get("AI_RANDOM_SEED", "42"))
 #: 模型产物目录（可用环境变量 AI_ARTIFACT_DIR 覆盖）
 ARTIFACT_DIR = _env_path("AI_ARTIFACT_DIR", DEFAULT_ARTIFACT_DIR)
 
-#: 模型版本号；训练脚本会将实际选中的算法写回 metadata.json
+#: 模型版本号 —— **版本号的唯一来源**。
+#:
+#: 取值 ``xgb-loc-v1`` 由看板「契约冻结 · 接口 2｜AI 评分服务」的响应示例钉死，
+#: 且与 @Backend 的 ``aisspro.ai.expected-model-version`` 默认值保持一致。
+#: 训练脚本（``models/train.py``）必须从本常量读取版本号，**不得**在训练脚本里
+#: 用算法名自行拼装，否则会出现「产物版本号」与「运行时版本号」两个来源互相漂移
+#: （缺陷 D-001）。运行时服务同样以模型产物中的版本号为准（``bundle.model_version``），
+#: 因此本常量是贯穿训练产物、/health 与 /api/v1/ai/score 的单一事实来源。
+#: 如需覆盖（灰度、联调），可用环境变量 ``AI_MODEL_VERSION``。
 MODEL_VERSION = os.environ.get("AI_MODEL_VERSION", "xgb-loc-v1")
+
+#: 版本号 → 训练产物的算法标识。用于校验「胜出算法」与「冻结版本号」是否自洽：
+#: 若将来 LightGBM 胜出而版本号仍是 xgb-loc-v1，训练脚本会直接报错，
+#: 强制走契约变更流程（报 Chief 批准并登记看板）后再改版本号。
+MODEL_VERSION_ALGORITHM: Dict[str, str] = {
+    "xgb-loc-v1": "xgboost",
+    "lgbm-loc-v1": "lightgbm",
+}
 
 #: 训练数据来源标记。本迭代恒为 SYNTHETIC（合成数据），甲方真实数据到位后由
 #: 训练脚本改写为 LIVE，并在报告中同步更新。

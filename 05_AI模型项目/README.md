@@ -146,7 +146,7 @@ cd 05_AI模型项目
 ```jsonc
 // 响应
 {
-  "model_version": "xgboost-loc-v1",
+  "model_version": "xgb-loc-v1",
   "scored_at": "2026-12-05T04:01:49Z",
   "results": [
     {
