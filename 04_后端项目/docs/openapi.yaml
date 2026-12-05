@@ -10,6 +10,10 @@ info:
     - 错误码分段：`1xxx` 系统 / `2xxx` 业务 / `3xxx` 权限 / `4xxx` 参数 / `5xxx` API
     - 字段名统一 `snake_case`，与协同看板「契约冻结」章节逐字段对齐
     - 鉴权：先调用 `POST /api/v1/auth/login` 换取 JWT，后续请求带 `Authorization: Bearer <token>`
+    - 角色（D-003）：JWT 携带 `roles` 声明（`ADMIN` / `USER`），角色随登录响应下发；
+      越权返回 HTTP 403 + 错误码 `3002`。评估 / 保存方案 / 方案列表 / 方案详情 / POI 查询对
+      `ADMIN` 与 `USER` 均可；**删除方案仅 `ADMIN` 可访问**（本期不交付资源级归属，
+      破坏性删除收敛到管理员）
 
     > **数据真实性**：本迭代外部数据源密钥（高德 / 百度 / 统计局）未提供，数据层产出
     > **SYNTHETIC DATA**，响应中的 `data_source` 为 `FIXTURE`，不得表述为真实业务数据。
@@ -139,6 +143,61 @@ paths:
                 $ref: '#/components/schemas/ApiResponse'
 
   /api/v1/locations:
+    get:
+      tags: [选址]
+      summary: 查询选址方案列表
+      description: |
+        分页返回选址方案，元素结构与 `GET /api/v1/locations/{id}` 一致（评分内嵌在 `latest_score`），
+        供「保存方案 → 方案对比」（US-025 / US-024）使用。
+
+        本期不交付资源级归属，列表为**全量视图**：`ADMIN` 与 `USER` 可见同一集合。
+      parameters:
+        - name: page
+          in: query
+          required: false
+          description: 页码，从 1 开始
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: size
+          in: query
+          required: false
+          description: 每页条数（上限 100）
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: keyword
+          in: query
+          required: false
+          description: 方案名称模糊搜索关键字；为空时返回全量
+          schema:
+            type: string
+            maxLength: 128
+      responses:
+        '200':
+          description: 查询成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/LocationDetail'
+        '400':
+          $ref: '#/components/responses/InvalidParameter'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/RateLimited'
     post:
       tags: [选址]
       summary: 保存选址方案
@@ -201,6 +260,51 @@ paths:
                         $ref: '#/components/schemas/LocationDetail'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: 方案不存在（错误码 2001）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+    delete:
+      tags: [选址]
+      summary: 删除选址方案
+      description: |
+        **逻辑删除（软删）**：按冻结表的 `is_deleted` 语义置位，数据行保留用于审计，
+        `updated_at` 由数据库触发器刷新；方案详情与列表不再返回该行。
+
+        关联的 `location_scores` 评分记录**不删除**，作为评估历史留痕。
+
+        **权限**：仅 `ADMIN` 可访问（本期不交付资源级归属，破坏性删除收敛到管理员）；
+        `USER` 调用返回 HTTP 403 / 错误码 `3002`。
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: 方案主键
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: 删除成功；data 为删除前的方案快照
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/LocationDetail'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           description: 方案不存在（错误码 2001）
           content:
@@ -310,6 +414,12 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/ApiResponse'
+    Forbidden:
+      description: 已认证但角色无权访问该资源（错误码 3002）
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiResponse'
     RateLimited:
       description: 触发接口限流（错误码 3003）
       content:
@@ -365,11 +475,17 @@ components:
 
     LoginRequest:
       type: object
-      required: [username, password]
+      required: [password]
       properties:
         username:
           type: string
           maxLength: 64
+          description: |
+            用户名（唯一规范字段）。`username` 与 `email` 别名同时出现时以 `username` 为准。
+        email:
+          type: string
+          maxLength: 64
+          description: 账号别名（兼容字段，可为空；`username` 为空时回落为登录账号）
         password:
           type: string
           maxLength: 128
@@ -380,7 +496,7 @@ components:
       properties:
         token:
           type: string
-          description: HS256 JWT
+          description: HS256 JWT（载荷含 `roles` 声明）
         token_type:
           type: string
           example: Bearer
@@ -391,6 +507,13 @@ components:
           example: 7200
         username:
           type: string
+        roles:
+          type: array
+          description: 角色声明，与 JWT 的 `roles` 一致；角色来源为登录凭据映射
+          items:
+            type: string
+            enum: [ADMIN, USER]
+          example: [ADMIN]
 
     EvaluateLocationRequest:
       type: object

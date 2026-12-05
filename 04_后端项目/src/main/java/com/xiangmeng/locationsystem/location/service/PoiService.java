@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 
 /**
@@ -51,6 +52,7 @@ public class PoiService {
      * @param request 查询请求
      * @return 分页结果
      */
+    @PreAuthorize("hasAnyRole('ADMIN', 'USER')")
     public PoiQueryResult queryPoi(PoiQueryRequest request) {
         int size = request.getSize() == null ? dataProperties.getDefaultPageSize() : request.getSize();
         size = Math.max(1, Math.min(size, dataProperties.getMaxPageSize()));

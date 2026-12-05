@@ -106,7 +106,9 @@ aisspro:
     issuer: aisspro-backend
 
   # ---- 登录用户（密码只存 BCrypt 哈希，绝不存明文） ----
-  # 格式：username:bcryptHash,username2:bcryptHash
+  # 格式：username:bcryptHash[:ROLE],username2:bcryptHash[:ROLE]
+  #   ROLE 取值 ADMIN / USER，省略时默认 USER；未知角色一律降级为 USER（避免越权）。
+  #   角色随登录响应与 JWT 的 roles 声明一并下发，来源可追溯（D-003 裁决）。
   auth:
     users: ${AUTH_USERS:}
 

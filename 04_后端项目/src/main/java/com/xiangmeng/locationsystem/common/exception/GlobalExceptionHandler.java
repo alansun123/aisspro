@@ -10,6 +10,7 @@ import org.springframework.dao.DataAccessException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.AuthenticationCredentialsNotFoundException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -139,6 +140,21 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(AuthenticationException.class)
     public ResponseEntity<ApiResponse<Void>> handleAuthentication(AuthenticationException ex) {
         log.warn("认证失败: {}", ex.getMessage());
+        return ResponseEntity.status(ErrorCode.UNAUTHORIZED.getHttpStatus())
+                .body(ApiResponse.error(ErrorCode.UNAUTHORIZED.getCode(),
+                        ErrorCode.UNAUTHORIZED.getMessage(), null));
+    }
+
+    /**
+     * 缺少认证凭据（方法级鉴权在无认证上下文时抛出）。
+     *
+     * @param ex 凭据缺失异常
+     * @return 统一响应体（3001）
+     */
+    @ExceptionHandler(AuthenticationCredentialsNotFoundException.class)
+    public ResponseEntity<ApiResponse<Void>> handleCredentialsNotFound(
+            AuthenticationCredentialsNotFoundException ex) {
+        log.warn("缺少认证凭据: {}", ex.getMessage());
         return ResponseEntity.status(ErrorCode.UNAUTHORIZED.getHttpStatus())
                 .body(ApiResponse.error(ErrorCode.UNAUTHORIZED.getCode(),
                         ErrorCode.UNAUTHORIZED.getMessage(), null));

@@ -35,7 +35,7 @@ class AuthControllerTest {
     @BeforeEach
     void setUp() {
         AuthProperties authProperties = new AuthProperties();
-        authProperties.setUsers("admin:" + PASSWORD_HASH);
+        authProperties.setUsers("admin:" + PASSWORD_HASH + ":ADMIN,viewer:" + PASSWORD_HASH);
 
         JwtProperties jwtProperties = new JwtProperties();
         jwtProperties.setSecret("unit-test-only-jwt-secret-key-0123456789-abcdef");
@@ -60,6 +60,23 @@ class AuthControllerTest {
                 .andExpect(jsonPath("$.data.token").isNotEmpty())
                 .andExpect(jsonPath("$.data.username").value("admin"))
                 .andExpect(jsonPath("$.timestamp").exists());
+    }
+
+    @Test
+    @DisplayName("登录成功：响应体下发角色（D-003 角色声明，角色来源可追溯到登录凭据）")
+    void login_returnsRoles() throws Exception {
+        mockMvc.perform(post("/api/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"admin\",\"password\":\"" + RAW_PASSWORD + "\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.roles").isArray())
+                .andExpect(jsonPath("$.data.roles[0]").value("ADMIN"));
+
+        mockMvc.perform(post("/api/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"viewer\",\"password\":\"" + RAW_PASSWORD + "\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.roles[0]").value("USER"));
     }
 
     @Test

@@ -14,7 +14,8 @@ import org.springframework.stereotype.Service;
  * 登录服务。
  *
  * <p>口令以 BCrypt 哈希比对（开发规范 7.3）；账号不存在与口令错误返回**同一**提示，
- * 避免账号枚举。登录成功后签发 HS256 JWT。
+ * 避免账号枚举。登录成功后按账号配置映射角色并签发 HS256 JWT，
+ * 角色随登录响应下发（可追溯到登录凭据）。
  *
  * @author A2 Backend
  */
@@ -24,7 +25,7 @@ public class AuthService {
     private static final Logger log = LoggerFactory.getLogger(AuthService.class);
 
     /** 授予登录用户的默认角色。 */
-    public static final String DEFAULT_ROLE = "USER";
+    public static final String DEFAULT_ROLE = AuthProperties.ROLE_USER;
 
     /** 账号配置。 */
     private final AuthProperties authProperties;
@@ -49,23 +50,24 @@ public class AuthService {
     }
 
     /**
-     * 校验账号口令并签发令牌。
+     * 校验账号口令并签发带角色的令牌。
      *
      * @param username    用户名
      * @param rawPassword 明文口令
-     * @return 登录结果
+     * @return 登录结果（含角色）
      */
     public LoginResult login(String username, String rawPassword) {
-        Map<String, String> users = authProperties.parsedUsers();
-        String hash = username == null ? null : users.get(username);
-        if (hash == null || rawPassword == null || rawPassword.isEmpty()
-                || !passwordEncoder.matches(rawPassword, hash)) {
+        Map<String, AuthProperties.AuthUser> users = authProperties.parsedUsers();
+        AuthProperties.AuthUser user = username == null ? null : users.get(username);
+        if (user == null || rawPassword == null || rawPassword.isEmpty()
+                || !passwordEncoder.matches(rawPassword, user.passwordHash())) {
             log.warn("登录失败: username={}", username);
             throw new BusinessException(ErrorCode.UNAUTHORIZED, "用户名或密码错误");
         }
-        String token = jwtService.generateToken(username, List.of(DEFAULT_ROLE));
-        log.info("登录成功: username={}", username);
-        return new LoginResult(token, "Bearer", jwtService.getExpireSeconds(), username);
+        List<String> roles = List.of(user.role());
+        String token = jwtService.generateToken(user.username(), roles);
+        log.info("登录成功: username={} roles={}", user.username(), roles);
+        return new LoginResult(token, "Bearer", jwtService.getExpireSeconds(), user.username(), roles);
     }
 
     /**
@@ -75,7 +77,8 @@ public class AuthService {
      * @param tokenType  令牌类型
      * @param expiresIn  有效期（秒）
      * @param username   用户名
+     * @param roles      角色（ADMIN / USER），与 JWT 中的 roles 声明一致
      */
-    public record LoginResult(String token, String tokenType, long expiresIn, String username) {
+    public record LoginResult(String token, String tokenType, long expiresIn, String username, List<String> roles) {
     }
 }

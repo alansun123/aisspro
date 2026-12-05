@@ -36,6 +36,7 @@ import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -107,6 +108,7 @@ public class LocationEvaluationService {
      * @return 评估响应
      * @throws BusinessException 半径内无候选点位、AI 服务不可用或返回异常时抛出
      */
+    @PreAuthorize("hasAnyRole('ADMIN', 'USER')")
     @Transactional(rollbackFor = Exception.class)
     public EvaluationResponse evaluate(EvaluateLocationRequest request) {
         Map<String, Double> weights = WeightNormalizer.normalize(request.getWeights());

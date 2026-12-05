@@ -4,9 +4,11 @@
 # 启用方式：
 #   --spring.profiles.active=local
 #
-# 本文件中的账号为**开发演示用弱口令**（BCrypt 哈希），仅供本地起服务时使用：
-#   用户名：admin
-#   口令：Aisspro@2026
+# 本文件中的账号为**开发演示用弱口令**（BCrypt 哈希），仅供本地起服务时使用。
+# 角色来源 = 登录凭据映射（D-003 裁决：JWT 角色声明 + @PreAuthorize）：
+#   admin  → ADMIN（演示管理员）
+#   viewer → USER （普通账号，用于复现越权 3002）
+#
 # 生产环境必须通过环境变量注入 AUTH_USERS 与 JWT_SECRET，不使用本文件。
 # =============================================================================
 
@@ -20,8 +22,8 @@ aisspro:
     secret: ${JWT_SECRET:local-dev-only-secret-key-change-me-0123456789}
 
   auth:
-    # 用户名:BCrypt哈希 —— 口令明文绝不写入配置或仓库
-    users: ${AUTH_USERS:admin:$2a$10$VaqGntRArWWqegoshlllpOG1F9MmnMssWMiy/TuKpWcvZmI4Xa0Vm}
+    # 格式：username:BCrypt哈希[:ROLE]，ROLE 取值 ADMIN / USER，省略时默认 USER
+    users: ${AUTH_USERS:admin:$2a$10$VaqGntRArWWqegoshlllpOG1F9MmnMssWMiy/TuKpWcvZmI4Xa0Vm:ADMIN,viewer:$2a$10$wwfp1FBxlDb7T4LLuNMj8.k9f/J.2TzOoBf.EJbhEHSXJEaNjoTgy:USER}
 
 logging:
   level:

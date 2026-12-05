@@ -10,6 +10,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
@@ -29,13 +30,17 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
  *   <li>无状态会话 + JWT 鉴权（开发规范 7.2「所有接口必须鉴权」）；</li>
  *   <li>密码使用 BCrypt 加密存储与比对（开发规范 7.3）；</li>
  *   <li>接口限流过滤器（评审问题 1 / 14）；</li>
- *   <li>未认证 / 越权统一输出冻结契约的错误体。</li>
+ *   <li>未认证 / 越权统一输出冻结契约的错误体；</li>
+ *   <li>方法级鉴权 {@code @EnableMethodSecurity}：角色校验在 Service 层用
+ *       {@code @PreAuthorize} 表达，越权统一由全局异常处理器转成错误码 3002
+ *       （D-003 裁决：JWT 角色声明 + @PreAuthorize，不新增角色表、不改冻结表结构）。</li>
  * </ul>
  *
  * @author A2 Backend
  */
 @Configuration
 @EnableWebSecurity
+@EnableMethodSecurity
 public class SecurityConfig {
 
     /** 允许匿名访问的路径。 */

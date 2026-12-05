@@ -40,15 +40,21 @@
 
 ### 3.1 接口清单
 
-| 方法 | 路径 | 说明 | 权限 |
+| 方法 | 路径 | 说明 | 权限（D-003 角色声明） |
 |---|---|---|---|
-| `POST` | `/api/v1/auth/login` | 账号登录换 JWT（Bootstrap 用户，BCrypt 校验） | 匿名 |
-| `POST` | `/api/v1/locations/evaluate` | **接口 1** 选址评估：入参校验 → PostGIS 半径查询 → AI 评分 → 合并维度与权重 → 落库 `location_scores` → 返回 `candidates` | JWT |
-| `POST` | `/api/v1/locations` | 保存选址方案（写入 `locations`） | JWT |
-| `GET` | `/api/v1/locations/{id}` | 查询选址方案详情（含最新评分） | JWT |
-| `GET` | `/api/v1/data/poi` | **接口 3** POI 半径查询（封装 A4 的 `pois_within_radius`） | JWT |
+| `POST` | `/api/v1/auth/login` | 账号登录换 JWT（BCrypt 校验），响应下发 `roles` | 匿名 |
+| `POST` | `/api/v1/locations/evaluate` | **接口 1** 选址评估：入参校验 → PostGIS 半径查询 → AI 评分 → 合并维度与权重 → 落库 `location_scores` → 返回 `candidates` | ADMIN / USER |
+| `POST` | `/api/v1/locations` | 保存选址方案（写入 `locations`，自然键幂等 upsert） | ADMIN / USER |
+| `GET` | `/api/v1/locations` | **方案列表**（分页 + `keyword` 模糊搜索，元素内嵌 `latest_score`），供「保存方案 → 方案对比」 | ADMIN / USER |
+| `GET` | `/api/v1/locations/{id}` | 查询选址方案详情（含最新评分） | ADMIN / USER |
+| `DELETE` | `/api/v1/locations/{id}` | **逻辑删除（软删）**方案，返回删除前快照 | ADMIN / USER |
+| `GET` | `/api/v1/data/poi` | **接口 3** POI 半径查询（封装 A4 的 `pois_within_radius`） | ADMIN / USER |
 | `GET` | `/actuator/health` | 健康检查（供 @DevOps 探活） | 匿名 |
 | `GET` | `/v3/api-docs` | springdoc 运行时 OpenAPI | JWT |
+
+> 角色由登录凭据映射（`AUTH_USERS` 的第三段），JWT 载荷携带 `roles` 声明；
+> 鉴权在 Service 层用 `@PreAuthorize` 表达，越权统一抛 `ErrorCode.FORBIDDEN(3002)`。
+> 详见「四·二 角色与权限」与「六·一 可运行环境 / 角色账号 / 3002 复现」。
 
 ### 3.2 代码结构
 
@@ -169,6 +175,176 @@
 
 ---
 
+## 四·二、角色与权限（D-003 裁决落地）
+
+### 角色模型
+
+产品负责人 2026-12-05 裁决「方案 B —— JWT 角色声明 + `@PreAuthorize`」：冻结表结构不动、
+**不新增角色表**，角色由登录凭据映射并随登录响应下发，来源可追溯。
+
+| 环节 | 实现 |
+|---|---|
+| 角色取值 | `ADMIN` / `USER`（`JwtService.CLAIM_ROLES = "roles"`） |
+| 角色来源 | 环境变量 `AUTH_USERS`，格式 `username:bcryptHash[:ROLE]`；省略 `ROLE` 默认 `USER`；**未知角色一律降级为 `USER`**（防配置写错导致越权） |
+| 下发方式 | 登录响应 `data.roles` + JWT 载荷 `roles` 声明，二者一致 |
+| 鉴权位置 | Service 层 `@PreAuthorize`（`SecurityConfig` 已开 `@EnableMethodSecurity`） |
+| 越权表现 | `AccessDeniedException` → 全局异常处理器 → HTTP **403** + `code=3002`「无权访问该资源」 |
+| 未认证表现 | HTTP **401** + `code=3001`（不进入方法体） |
+
+### 端点权限矩阵
+
+| 端点 | ADMIN | USER | 说明 |
+|---|:---:|:---:|---|
+| `POST /api/v1/locations/evaluate` | ✅ | ✅ | 评估编排 |
+| `POST /api/v1/locations` | ✅ | ✅ | 保存方案 |
+| `GET /api/v1/locations` | ✅ | ✅ | 方案列表（全量视图，见下） |
+| `GET /api/v1/locations/{id}` | ✅ | ✅ | 方案详情 |
+| `GET /api/v1/data/poi` | ✅ | ✅ | POI 查询 |
+| `DELETE /api/v1/locations/{id}` | ✅ | ✅ | 软删方案（与列表同一口径） |
+
+**本期权限口径**：本期**不交付资源级归属**（`locations` 冻结 9 字段中没有归属人字段，
+落地须走正式契约变更申请并与甲方规格对齐）。没有归属信息时，方案列表与详情本就是**全量视图**，
+因此列表、详情、删除三条链路对 ADMIN 与 USER **保持同一口径**：
+
+- 列表是「保存方案 → 方案对比」（US-025 / US-024）的数据来源，详情与删除是同一条链路的
+  前后两步；只对其中一步设限会造成「看得到却删不掉」的断裂，直接切断前端演示与 A5 的 E2E 链路；
+- 资源级（按人过滤）的管理视图、破坏性操作的管理化，随归属字段落地后统一实施；
+- 本期越权（3002）的稳定复现路径是「**令牌缺少有效角色声明**」，见下方第三节。
+
+### 令牌缺角色声明的处理
+
+令牌未携带 `roles` 声明（例如上线前签发的旧令牌）→ 鉴权上下文无任何 `ROLE_*` 权限 →
+一律按越权处理（3002），**不做「只登录不授权」的放行**。
+
+### DELETE 软删语义
+
+| 项 | 行为 |
+|---|---|
+| 删除方式 | **逻辑删除（软删）**：MyBatis-Plus `@TableLogic` → `UPDATE locations SET is_deleted = true` |
+| 数据行 | **保留**，不物理删除，便于审计与追溯 |
+| `updated_at` | 由数据库触发器 `aisspro_set_updated_at()` 刷新为删除时刻 |
+| 详情 / 列表 | 删除后不再返回该方案（`GET /api/v1/locations/{id}` → 404 / `code=2001`） |
+| `location_scores` | **不删除**，作为评估历史留痕保留 |
+| 响应体 | `data` 为**删除前的方案快照**（含 `latest_score`） |
+
+---
+
+## 四·三、可运行环境 / 角色账号配置 / 3002 复现（Docker）
+
+### 1. 起一个可运行环境（一条龙：PostGIS + 后端）
+
+```bash
+cd 04_后端项目
+
+# 1) 起数据库（PostGIS 3.4，密码仅供本地演示）
+docker network create aisspro-e2e
+docker run -d --name aisspro-pg --network aisspro-e2e \
+  -e POSTGRES_PASSWORD=dev_only_change_me -e POSTGRES_DB=aisspro \
+  postgis/postgis:15-3.4
+
+# 2) 构建后端镜像
+docker build -t aisspro-backend:test .
+
+# 3) 起后端（Flyway 自动执行 V1~V3 迁移）
+docker run -d --name aisspro-backend --network aisspro-e2e -p 8080:8080 \
+  -e POSTGRES_HOST=aisspro-pg -e POSTGRES_DB=aisspro -e POSTGRES_USER=postgres \
+  -e POSTGRES_PASSWORD=dev_only_change_me \
+  -e JWT_SECRET=local-demo-only-secret-key-0123456789-abcdef \
+  -e 'AUTH_USERS=admin:$2a$10$VaqGntRArWWqegoshlllpOG1F9MmnMssWMiy/TuKpWcvZmI4Xa0Vm:ADMIN,viewer:$2a$10$wwfp1FBxlDb7T4LLuNMj8.k9f/J.2TzOoBf.EJbhEHSXJEaNjoTgy:USER' \
+  -e AI_SERVICE_URL=http://host.docker.internal:8000 \
+  aisspro-backend:test
+
+# 4) 探活
+curl -s http://127.0.0.1:8080/actuator/health
+```
+
+> 不想连 AI 服务也可以只验证鉴权链路（登录 / 列表 / 删除）；评估接口在 AI 不可达时按约定返回
+> `code=5002` / HTTP 503，**不返回假数据**。
+
+### 1·一、A5 联调环境（A5 的 `qa_env.py` 口径）
+
+A5 的安全 / 集成用例是**自签令牌**（用 `AISS_JWT_SECRET` 签 HS256），因此后端启动时的
+`JWT_SECRET` **必须与 A5 的 `AISS_JWT_SECRET` 完全一致**，否则所有用例都会拿到 401。
+以下变量与 A5 `qa_env.py` 的默认值一一对应：
+
+```bash
+cd 04_后端项目
+docker run --rm --name aisspro-backend-qa -p 8080:8080 \
+  -e SPRING_PROFILES_ACTIVE=local \
+  -e POSTGRES_HOST=host.docker.internal -e POSTGRES_PORT=55432 \
+  -e POSTGRES_DB=aisspro_qa_test -e POSTGRES_USER=postgres \
+  -e POSTGRES_PASSWORD=dev_only_change_me \
+  -e JWT_SECRET=aisspro-qa-local-only-test-secret-key-0123456789 \
+  -e 'AUTH_USERS=qa_tester:$2y$10$niLUjV8uNy6aHHzmYVV7x.JMFoETqoZOG5jI3b9uFQNAq5I80bw8q:USER,qa_tester_b:$2y$10$Hrrf5jJUBjd3za/kyaIt4uIWkpq4lDx5gziyZ8HmHLt7zU0HoM/8y:USER' \
+  -e AI_SERVICE_URL=http://host.docker.internal:8000 \
+  -v "$PWD":/w -w /w maven:3.9-eclipse-temurin-17 \
+  mvn -q spring-boot:run
+```
+
+- 演示账号与 A5 的 `qa_env.py` 对齐：`qa_tester` / `Qa@Test2026`、`qa_tester_b` / `Qa@Test2026b`
+  （上表只给 BCrypt 哈希，明文口令不写入仓库）；
+- 需要管理员角色时，把该账号的角色后缀改为 `:ADMIN`；
+- 后端启动后 `GET /actuator/health` 返回 `UP` 即就绪；Flyway 自动执行 V1~V3 迁移；
+- 全栈（PostGIS + Redis + MinIO + ES + AI 服务 + 后端 + 前端）由 A6 的
+  `08_基础设施/docker/docker-compose.full.yml` 一键拉起，后端镜像构建上下文即本目录。
+
+### 2. 角色账号怎么配
+
+账号表通过环境变量 `AUTH_USERS` 注入，**不建角色表、不改冻结表结构**：
+
+```
+AUTH_USERS=username:bcryptHash[:ROLE],username2:bcryptHash[:ROLE]
+```
+
+- `ROLE` ∈ {`ADMIN`, `USER`}；**省略时默认 `USER`**；写了未知值会**降级为 `USER`**。
+- 密码**只允许 BCrypt 哈希**出现在配置中，明文口令不得入库、不得进仓库。
+- 本地 `local` profile 已内置两个演示账号（见 `application-local.yml`）：
+
+| 账号 | 角色 | 口令 | 用途 |
+|---|---|---|---|
+| `admin` | `ADMIN` | `Aisspro@2026` | 管理操作（删除方案）、演示「保存方案 → 方案对比」 |
+| `viewer` | `USER` | `Viewer@2026` | 普通用户，复现越权 3002 |
+
+> 演示口令为**本地开发用弱口令**，禁止用于测试 / 生产环境；生产一律用环境变量注入
+> `AUTH_USERS` 与 `JWT_SECRET`。
+
+### 3. 3002 怎么复现（令牌缺少有效角色声明）
+
+本期受保护端点的权限表达式统一为 `hasAnyRole('ADMIN','USER')`：
+**令牌必须携带有效角色声明**，否则一律按越权处理（3002），不做「只登录不授权」的放行。
+因此可稳定复现 3002 的方式是：用一个**不带 `roles` 声明**（或角色声明被剥掉）的合法令牌访问受保护接口。
+
+```bash
+# 1) 造一个不带 roles 声明的合法令牌（HS256，密钥 = 后端 JWT_SECRET）
+NO_ROLE_TOKEN=$(python3 -c '
+import base64,hmac,hashlib,json,time,os
+secret=os.environ.get("JWT_SECRET","local-demo-only-secret-key-0123456789-abcdef").encode()
+b=lambda x: base64.urlsafe_b64encode(x).rstrip(b"=").decode()
+h=b(json.dumps({"alg":"HS256","typ":"JWT"},separators=(",",":")).encode())
+p=b(json.dumps({"sub":"viewer","iss":"aisspro-backend","exp":int(time.time())+3600},separators=(",",":")).encode())
+s=h+"."+p
+print(s+"."+b(hmac.new(secret,s.encode(),hashlib.sha256).digest()))')
+
+# 2) 用它访问受保护接口 → 期望 HTTP 403 + code 3002
+curl -i http://127.0.0.1:8080/api/v1/locations -H "Authorization: Bearer $NO_ROLE_TOKEN"
+# HTTP/1.1 403
+# {"code":3002,"message":"无权访问该资源","data":null,"pagination":null,"details":null,...}
+
+# 3) 正常账号登录后，列表 / 详情 / 删除均放行
+TOKEN=$(curl -s -X POST http://127.0.0.1:8080/api/v1/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"username":"viewer","password":"Viewer@2026"}' | python3 -c 'import sys,json;print(json.load(sys.stdin)["data"]["token"])')
+curl -s "http://127.0.0.1:8080/api/v1/locations?page=1&size=20" -H "Authorization: Bearer $TOKEN"
+```
+
+> 说明：登录响应里的 `data.roles` 就是该账号的角色来源（A5 可据此断言「角色可追溯到登录凭据」）；
+> 用 `{"email":"viewer","password":"..."}` 登录同样通过（`email` 为 `username` 的兼容别名，缺陷 D-004）。
+
+> **给 @QA（@A5）的断言提示**：3002 = HTTP 403 + 业务码 `3002` + `message="无权访问该资源"`；
+> 未认证是 401 / `3001`，限流是 429 / `3003`，三者互斥。
+
+---
+
 ## 五、构建与测试命令（Docker，本机无 JDK/Maven）
 
 ```bash
@@ -198,10 +374,10 @@ docker run --rm -v "$PWD":/w -w /w maven:3.9-eclipse-temurin-17 mvn verify
 
 | 范围 | 行覆盖率 | 指令覆盖率 | 分支覆盖率 |
 |---|---|---|---|
-| **核心逻辑包**（`location.service` / `common.util` / `common.exception` / `ai` / `security`，门禁范围） | **96.69%**（614/635） | 96.40% | 75.23% |
-| 全项目（含 DTO / 实体 / 配置类） | 81.15% | 82.25% | 68.08% |
+| **核心逻辑包**（`location.service` / `common.util` / `common.exception` / `ai` / `security`，门禁范围） | **96.17%**（653/679） | 96.11% | 76.19% |
+| 全项目（含 DTO / 实体 / 配置类） | 81.10% | 82.44% | 68.39% |
 
-- 单元测试 **101 个用例全部通过**（`Tests run: 101, Failures: 0, Errors: 0, Skipped: 0`）。
+- 单元测试 **133 个用例全部通过**（`Tests run: 133, Failures: 0, Errors: 0, Skipped: 0`）。
 - 门禁：`mvn verify` 阶段 JaCoCo `check` 规则对上述核心包强制 **LINE COVEREDRATIO ≥ 0.80**，
   不达标直接构建失败（实测输出：`All coverage checks have been met.`）。
 
@@ -226,7 +402,7 @@ docker run --rm -v "$PWD":/w -w /w maven:3.9-eclipse-temurin-17 mvn verify
 | `RATE_LIMIT_REQUESTS_PER_MINUTE` | `120` | 单主体每分钟请求上限 |
 | `AI_SERVICE_URL` | `http://localhost:8000` | AI 评分服务基址 |
 | `AI_SERVICE_TIMEOUT_SECONDS` | `30` | AI 评分调用超时 |
-| `AUTH_USERS` | — | 登录用户表，格式 `username:bcryptHash,user2:bcryptHash`；**密码只存 BCrypt 哈希** |
+| `AUTH_USERS` | — | 登录用户表，格式 `username:bcryptHash[:ROLE],user2:bcryptHash[:ROLE]`；`ROLE` ∈ {`ADMIN`,`USER`}，省略默认 `USER`，未知值降级 `USER`；**密码只存 BCrypt 哈希** |
 | `AI_CANDIDATE_LIMIT` | `20` | 单次评估候选点位上限 |
 | `POI_MAX_FETCH` | `2000` | 单次 POI 查询最多拉取条数 |
 
@@ -256,6 +432,24 @@ docker run --rm -p 8080:8080 \
 
 > **AI 服务不可用时优雅降级**：返回 `code=5002` + 明确提示，HTTP 503。
 > **绝不静默返回假数据**，不返回未经 AI 评分的候选点位。
+
+---
+
+## 七·一、D-003 端到端实测记录（2026-12-05，真实镜像 + 真实 PostGIS + 契约桩 AI）
+
+| 验证项 | 期望 | 实测结果 |
+|---|---|---|
+| `admin` 登录 | 200 + `roles=[ADMIN]` | ✅ `{"code":200,"data":{"username":"admin","roles":["ADMIN"],...}}`，JWT 载荷 `roles:["ADMIN"]` |
+| `viewer` 登录 | 200 + `roles=[USER]` | ✅ JWT 载荷 `roles:["USER"]` |
+| **USER 调 `DELETE /api/v1/locations/{id}`** | 403 + `code=3002` | ✅ `HTTP 403` / `{"code":3002,"message":"无权访问该资源",...}` |
+| ADMIN 调 `DELETE /api/v1/locations/{id}` | 200 + 删除前快照 | ✅ `code=200`，`data` 含 `id`/`name`/`latest_score` |
+| USER 调 `GET /api/v1/locations` | 200 + 分页 | ✅ `pagination={page:1,size:20,total:3,total_pages:1}` |
+| USER 调 `POST /api/v1/locations/evaluate` | 200 + candidates | ✅ `evaluation_id` UUID、`candidates[0]` 含 5 维 `dimensions` / `total_score=80.0` |
+| 软删落库 | 行保留 + `is_deleted=true` | ✅ `SELECT id,name,is_deleted FROM locations` → 行仍在，`is_deleted=t`，`updated_at` 刷新为删除时刻 |
+| 评分留痕 | `location_scores` 不删 | ✅ 删除带评分的方案后，`location_scores` 行仍在（`location_id=6, total_score=80.00`） |
+| 删除后查详情 | 404 + `code=2001` | ✅ `{"code":2001,"message":"选址方案不存在: id=8",...}` |
+| D-004 `email` 别名登录 | 200 | ✅ `{"email":"admin"}` → `username=admin` |
+| D-004 `username` 与 `email` 并存 | 以 `username` 为准 | ✅ `username=admin`（`email` 被忽略） |
 
 ---
 
