@@ -27,10 +27,10 @@
         "pearson_r": 0.9281
       },
       "model": {
-        "mae": 5.6921,
-        "rmse": 7.0921,
-        "r2": 0.9169,
-        "pearson_r": 0.9576
+        "mae": 5.6826,
+        "rmse": 7.0847,
+        "r2": 0.9171,
+        "pearson_r": 0.9577
       }
     },
     "population": {
@@ -41,10 +41,10 @@
         "pearson_r": 0.8614
       },
       "model": {
-        "mae": 6.4295,
-        "rmse": 8.0765,
-        "r2": 0.8308,
-        "pearson_r": 0.913
+        "mae": 6.3815,
+        "rmse": 8.0585,
+        "r2": 0.8315,
+        "pearson_r": 0.9134
       }
     },
     "rent": {
@@ -55,10 +55,10 @@
         "pearson_r": 0.7549
       },
       "model": {
-        "mae": 6.4272,
-        "rmse": 8.037,
-        "r2": 0.6584,
-        "pearson_r": 0.8123
+        "mae": 6.5208,
+        "rmse": 8.1132,
+        "r2": 0.6519,
+        "pearson_r": 0.8084
       }
     },
     "competition": {
@@ -69,10 +69,10 @@
         "pearson_r": 0.89
       },
       "model": {
-        "mae": 7.3009,
-        "rmse": 9.1704,
-        "r2": 0.8887,
-        "pearson_r": 0.9429
+        "mae": 7.3257,
+        "rmse": 9.1905,
+        "r2": 0.8882,
+        "pearson_r": 0.9427
       }
     },
     "visibility": {
@@ -83,10 +83,10 @@
         "pearson_r": 0.8657
       },
       "model": {
-        "mae": 8.3383,
-        "rmse": 10.5381,
-        "r2": 0.7918,
-        "pearson_r": 0.8905
+        "mae": 8.3686,
+        "rmse": 10.5815,
+        "r2": 0.7901,
+        "pearson_r": 0.8896
       }
     }
   },
@@ -100,31 +100,31 @@
       "weight_perturbation_std": 1.3482
     },
     "model": {
-      "mean_mae": 3.0471,
-      "mean_rmse": 3.8097,
-      "spearman_vs_truth": 0.8553,
-      "risk_agreement_vs_truth": 0.8783,
-      "cohen_kappa_vs_truth": 0.7571,
-      "weight_perturbation_std": 0.9624
+      "mean_mae": 3.0718,
+      "mean_rmse": 3.832,
+      "spearman_vs_truth": 0.8527,
+      "risk_agreement_vs_truth": 0.87,
+      "cohen_kappa_vs_truth": 0.7405,
+      "weight_perturbation_std": 0.9629
     }
   },
   "comparison": {
-    "delta_mean_mae_model_minus_rule": -4.6428,
+    "delta_mean_mae_model_minus_rule": -4.6181,
     "bootstrap_95ci_delta_mae": {
-      "mean_difference": -4.6437,
-      "ci_low": -5.0379,
-      "ci_high": -4.2622,
+      "mean_difference": -4.6187,
+      "ci_low": -5.0076,
+      "ci_high": -4.2403,
       "excludes_zero": true
     },
     "wilcoxon": {
-      "statistic": 17343.0,
+      "statistic": 17539.0,
       "p_value": 0.0
     },
-    "risk_level_agreement_rule_vs_model": 0.625
+    "risk_level_agreement_rule_vs_model": 0.6233
   },
   "ranking": {
     "baseline_for_ranking_metrics": "rule_corrected_soft_saturate",
-    "harness_defect": "事前登记的规则基线使用硬截断饱和，**分维度**产生大规模并列：competition 维度唯一值 124/600（最大并列组 258，占 0.43），population 维度唯一值 449/600；综合分本身无并列（600/600 唯一值），但基线分辨力受限、放大了表观分歧：修正后 Top-10 由 0.0 升至 0.1、两臂 Spearman 由 0.7532 升至 0.9133",
+    "harness_defect": "事前登记的规则基线使用硬截断饱和，**分维度**产生大规模并列：competition 维度唯一值 124/600（最大并列组 258，占 0.43），population 维度唯一值 449/600；综合分本身无并列（600/600 唯一值），但基线分辨力受限、放大了表观分歧：修正后 Top-10 由 0.0 升至 0.1、两臂 Spearman 由 0.7507 升至 0.9137",
     "tie_profile": {
       "rule_legacy_hard_clip": {
         "unique_values": 600,
@@ -208,7 +208,7 @@
       "k10": 0.1,
       "k50": 0.38,
       "k100": 0.66,
-      "k200": 0.815
+      "k200": 0.825
     },
     "topk_overlap_legacy": {
       "k10": 0.0,
@@ -219,35 +219,35 @@
     "cross_arm_percentile": {
       "corrected_k10": {
         "k": 10,
-        "a_picks_in_b_percentile_mean": 91.58,
-        "a_picks_in_b_percentile_median": 91.67,
-        "a_picks_in_b_percentile_min": 76.5,
+        "a_picks_in_b_percentile_mean": 91.73,
+        "a_picks_in_b_percentile_median": 91.75,
+        "a_picks_in_b_percentile_min": 78.83,
         "b_picks_in_a_percentile_mean": 91.03,
         "b_picks_in_a_percentile_median": 91.17,
         "b_picks_in_a_percentile_min": 83.33
       },
       "corrected_k50": {
         "k": 50,
-        "a_picks_in_b_percentile_mean": 87.4,
-        "a_picks_in_b_percentile_median": 90.08,
-        "a_picks_in_b_percentile_min": 65.17,
-        "b_picks_in_a_percentile_mean": 88.25,
+        "a_picks_in_b_percentile_mean": 87.24,
+        "a_picks_in_b_percentile_median": 89.25,
+        "a_picks_in_b_percentile_min": 65.67,
+        "b_picks_in_a_percentile_mean": 88.3,
         "b_picks_in_a_percentile_median": 89.33,
         "b_picks_in_a_percentile_min": 70.83
       },
       "legacy_k10": {
         "k": 10,
-        "a_picks_in_b_percentile_mean": 84.75,
-        "a_picks_in_b_percentile_median": 87.83,
-        "a_picks_in_b_percentile_min": 66.5,
+        "a_picks_in_b_percentile_mean": 84.1,
+        "a_picks_in_b_percentile_median": 87.67,
+        "a_picks_in_b_percentile_min": 65.67,
         "b_picks_in_a_percentile_mean": 83.57,
         "b_picks_in_a_percentile_median": 89.42,
         "b_picks_in_a_percentile_min": 53.5
       }
     },
     "spearman_between_arms": {
-      "legacy": 0.7532,
-      "corrected": 0.9133
+      "legacy": 0.7507,
+      "corrected": 0.9137
     }
   },
   "decision": {
@@ -258,12 +258,12 @@
         "conclusion": "inconclusive",
         "baseline": "rule_legacy_hard_clip（事前登记，MAE 在并列下仍有定义，结论有效）",
         "threshold": 5.0,
-        "delta_mae_model_minus_rule": -4.6428,
+        "delta_mae_model_minus_rule": -4.6181,
         "ci_95": [
-          -5.0379,
-          -4.2622
+          -5.0076,
+          -4.2403
         ],
-        "reason": "统计显著（95% CI 不含 0、Wilcoxon p<0.001），但 |ΔMAE| 4.6428 < 事前登记的 5.0 分实用门槛，优势幅度不足以单独支撑上线决策 —— 按门槛判为 inconclusive，不宣布模型胜出"
+        "reason": "统计显著（95% CI 不含 0、Wilcoxon p<0.001），但 |ΔMAE| 4.6181 < 事前登记的 5.0 分实用门槛，优势幅度不足以单独支撑上线决策 —— 按门槛判为 inconclusive，不宣布模型胜出"
       },
       "topk_overlap": {
         "verdict": "separate_metric_not_pre_registered",
@@ -271,7 +271,7 @@
         "value_corrected": 0.1,
         "value_legacy": 0.0,
         "robust_to_harness_fix": false,
-        "reason": "Top-10 重合度本轮首次作为独立指标登记（事前登记给下一轮使用），不参与胜负判定；harness 修正后该值由 0.0 升至 0.1，两臂 Spearman 由 0.7532 升至 0.9133，说明事前登记基线的分维度并列**确实放大了表观分歧**；但修正后 Top-10 仍仅 0.1，远低于 Top-50（0.38）、Top-100（0.66）、Top-200（0.815）—— 分歧集中在**最高十分位**，属真实分歧"
+        "reason": "Top-10 重合度本轮首次作为独立指标登记（事前登记给下一轮使用），不参与胜负判定；harness 修正后该值由 0.0 升至 0.1，两臂 Spearman 由 0.7507 升至 0.9137，说明事前登记基线的分维度并列**确实放大了表观分歧**；但修正后 Top-10 仍仅 0.1，远低于 Top-50（0.38）、Top-100（0.66）、Top-200（0.825）—— 分歧集中在**最高十分位**，属真实分歧"
       }
     },
     "winner": null,
