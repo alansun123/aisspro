@@ -117,19 +117,16 @@ def test_out_of_china_coordinates_are_not_offset(point) -> None:
     assert gcj02_to_wgs84(*point) == point
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "缺陷 D-002：A4 coords.py 的 bd09_to_wgs84 未复用境外保护，"
-        "对境外坐标仍施加 BD-09 偏移（实测约 0.0088 度 ≈ 980 米），"
-        "与模块文档「境外坐标不偏移、原样返回」及 wgs84_to_bd09 的行为不对称。"
-        "修复方：@DataEngineer；修复后本用例转为 XPASS 并需移除标记。"
-    ),
-)
 def test_out_of_china_bd09_to_wgs84_is_not_offset() -> None:
     """断言：境外坐标经 BD-09 → WGS84 转换后同样原样返回。
 
-    当前 A4 实现未对 ``bd09_to_gcj02`` 施加境外保护，本用例记录该偏差。
+    回归 D-002：A4 ``bd09_to_wgs84`` 曾未复用境外保护，对境外坐标仍施加
+    BD-09 偏移（实测约 0.0088 度 ≈ 980 米），与模块文档「境外坐标不偏移、
+    原样返回」及 ``wgs84_to_bd09`` 的行为不对称。
+
+    状态：**已于 2026-12-05 修复**（A4 提交 ``1d5d5ac``），原 ``xfail(strict=True)``
+    标记随之移除 —— 严格 xfail 在缺陷修复后会以 XPASS(strict) 报失败，
+    移除标记是该用例重新计入 passed 的必要动作。
     """
     assert bd09_to_wgs84(*NEW_YORK) == NEW_YORK
 

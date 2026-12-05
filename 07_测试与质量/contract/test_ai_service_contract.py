@@ -354,19 +354,16 @@ def test_score_model_version_is_stable_across_calls(ai_client) -> None:
     assert len(versions) == 1, f"模型版本不稳定：{versions}"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "缺陷 D-001：A3 训练产物版本号漂移。train.py 以算法名拼装版本（xgboost-loc-v1），"
-        "而看板冻结契约与 A2 的 aisspro.ai.expected-model-version 均为 xgb-loc-v1。"
-        "修复方：@AIEngineer（统一版本命名）；修复后本用例自动转为 XPASS 并需移除标记。"
-    ),
-)
 def test_score_model_version_matches_frozen_contract(ai_client) -> None:
     """断言：模型版本号等于冻结契约值 xgb-loc-v1。
 
-    Args:
-        ai_client: AI 评分服务客户端。
+    回归 D-001：A3 ``train.py`` 曾以算法名拼装版本（``xgboost-loc-v1``），
+    与看板冻结契约及 A2 的 ``aisspro.ai.expected-model-version``（``xgb-loc-v1``）不一致。
+
+    状态：**已于 2026-12-05 修复**（A3 提交 ``d4ddb05``，版本号统一取自
+    ``config.MODEL_VERSION`` 唯一来源），原 ``xfail(strict=True)`` 标记随之移除 ——
+    严格 xfail 在缺陷修复后会以 XPASS(strict) 报失败，移除标记是该用例
+    重新计入 passed 的必要动作。
     """
     response = ai_client.post("/api/v1/ai/score", json=ai_score_request())
     assert response.status_code == 200, response.text

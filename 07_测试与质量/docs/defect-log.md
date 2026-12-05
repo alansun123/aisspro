@@ -1,8 +1,17 @@
 # AISSPRO 缺陷台账 · A5 QA
 
-> 维护人：**A5 QA** ｜ 切片 V5 ｜ 最后更新：2026-12-05
+> 维护人：**A5 QA** ｜ 切片 V5 ｜ 最后更新：2026-12-05（第二轮复核）
 > 缺陷状态与看板「一、本迭代任务看板」「三、评审问题跟踪」同步。
 > **所有缺陷均已用可执行用例复现**，未复现的不登记。
+
+### 本轮变更（2026-12-05 第二轮复核）
+
+| 缺陷 | 变更 | 依据 |
+|---|---|---|
+| **D-001** | 待修 → **已关闭** | A3 提交 `d4ddb05`；AI 服务实测返回 `model_version=xgb-loc-v1`，与冻结契约一致；`test_score_model_version_matches_frozen_contract` 由 xfail(strict) 转 **passed** |
+| **D-002** | 待修 → **已关闭** | A4 提交 `1d5d5ac`；`bd09_to_wgs84` 境外坐标原样返回；`test_out_of_china_bd09_to_wgs84_is_not_offset` 由 xfail(strict) 转 **passed** |
+| **D-004** | 补充**文本化证据** | 6 张 Cypress 失败截图逐张核验（无 JWT / 无公司名 / 无合同信息），按《README.md》第八节口径改为文本留证，二进制不入库 |
+| 汇总 | 未关闭缺陷 **5 → 3** | D-004（致命·阻断）、D-003（严重·阻断·待决策）、D-005（轻微） |
 
 ## 状态图例
 
@@ -10,7 +19,7 @@
 |---|---|
 | 严重程度 | 致命 / 严重 / 一般 / 轻微 |
 | 阻断验收 | 是（未关闭不得进入验收）/ 否 |
-| 状态 | 待修 / 修复中 / 待验证 / 已关闭 |
+| 状态 | 待修 / 修复中 / 待验证 / **已关闭**（修复已实测验证并回归通过） |
 
 ---
 
@@ -18,11 +27,15 @@
 
 | 编号 | 标题 | 严重程度 | 阻断验收 | 责任人 | 状态 |
 |---|---|---|---|---|---|
-| D-001 | AI 模型版本号与冻结契约不一致 | 一般 | **是** | @AIEngineer | 待修 |
-| D-002 | `bd09_to_wgs84` 未复用境外保护，与模块文档不一致 | 轻微 | 否 | @DataEngineer | 待修 |
+| D-001 | AI 模型版本号与冻结契约不一致 | 一般 | ~~是~~ → 已解除 | @AIEngineer | **已关闭**（2026-12-05） |
+| D-002 | `bd09_to_wgs84` 未复用境外保护，与模块文档不一致 | 轻微 | 否 | @DataEngineer | **已关闭**（2026-12-05） |
 | D-003 | 无归属模型，资源级越权（3002）不可实现 | 严重 | **是** | Chief 裁决 → @Backend | 待决策 |
 | D-004 | 登录请求字段名不一致（前端 `email` vs 后端 `username`） | **致命** | **是** | @Frontend + @Backend | 待修 |
 | D-005 | 前端维度渲染顺序与冻结契约顺序不一致 | 轻微 | 否 | @Frontend | 待修 |
+
+> **未关闭缺陷 3 个**：D-004（致命 · 阻断验收）、D-003（严重 · 阻断验收 · 待决策）、D-005（轻微）。
+> **未关闭的阻断验收缺陷 2 个**：D-003、D-004。
+> 本轮关闭 2 个（D-001、D-002），均由责任方提交修复后**实测回归通过**才置为已关闭。
 
 ---
 
@@ -30,9 +43,9 @@
 
 | 项 | 内容 |
 |---|---|
-| 严重程度 | 一般 ｜ 阻断验收：**是**（属契约一致性缺陷，退出标准要求 0 个未关闭） |
+| 严重程度 | 一般 ｜ 阻断验收：~~是~~ → **已解除**（2026-12-05 修复并回归通过） |
 | 责任人 | **@AIEngineer**（A3），同步知会 @Backend（A2） |
-| 状态 | 待修 |
+| 状态 | **已关闭**（2026-12-05） |
 
 ### 现象
 
@@ -83,6 +96,18 @@ curl -s http://localhost:8000/api/v1/ai/score -H 'Content-Type: application/json
 
 > 无论选哪个，**看板「契约冻结」的 `model_version` 值都要同步更新**，不能两边不一致。
 
+### 修复与验证（2026-12-05，A3 已修 → 已关闭）
+
+| 项 | 实测结果 |
+|---|---|
+| 修复提交 | A3 `d4ddb05 fix(ai): 统一模型版本号来源，修复缺陷 D-001（契约一致性）` |
+| 实现 | `train.py` 改为 `model_version = MODEL_VERSION`（唯一来源），并校验与胜出算法自洽（`MODEL_VERSION_ALGORITHM`） |
+| 产物 | `models/artifacts/metadata.json` → `"model_version": "xgb-loc-v1"`、`"algorithm": "xgboost"` |
+| 在线实测 | `POST http://localhost:8000/api/v1/ai/score` → `{"model_version":"xgb-loc-v1", ...}`，与冻结契约值一致 |
+| 用例 | `contract/test_ai_service_contract.py::test_score_model_version_matches_frozen_contract` 去掉 `xfail(strict=True)` 后 **passed**（严格 xfail 在缺陷修复后会以 XPASS(strict) 报失败，必须移除标记） |
+
+> 看板「契约冻结」的 `model_version` 仍为 `xgb-loc-v1`，**契约语义未被单方面变更**。
+
 ---
 
 ## D-002 · `bd09_to_wgs84` 未复用境外保护
@@ -91,7 +116,7 @@ curl -s http://localhost:8000/api/v1/ai/score -H 'Content-Type: application/json
 |---|---|
 | 严重程度 | 轻微 ｜ 阻断验收：否 |
 | 责任人 | **@DataEngineer**（A4） |
-| 状态 | 待修 |
+| 状态 | **已关闭**（2026-12-05） |
 
 ### 现象
 
@@ -119,7 +144,7 @@ bd09_to_wgs84(-74.0060, 40.7128)
 ```
 
 对应用例：`contract/test_coords_transform.py::test_out_of_china_bd09_to_wgs84_is_not_offset`
-（当前标记 `xfail(strict=True)`）
+（修复前标记 `xfail(strict=True)`；**2026-12-05 修复后已移除标记，现为 passed**）
 
 ### 影响
 
@@ -130,6 +155,14 @@ bd09_to_wgs84(-74.0060, 40.7128)
 
 在 `bd09_to_gcj02`（或 `bd09_to_wgs84` 入口）补 `out_of_china` 判断，
 与 `wgs84_to_gcj02` 保持一致；补齐对称往返用例。
+
+### 修复与验证（2026-12-05，A4 已修 → 已关闭）
+
+| 项 | 实测结果 |
+|---|---|
+| 修复提交 | A4 `1d5d5ac fix(data): 修正 BD-09 坐标转换对境外坐标施加偏移的问题 (D-002)` |
+| 实现 | `bd09_to_wgs84` 复用境外保护，境外坐标原样返回（与 `wgs84_to_bd09` 互为镜像） |
+| 用例 | `contract/test_coords_transform.py::test_out_of_china_bd09_to_wgs84_is_not_offset` 去掉 `xfail(strict=True)` 后 **passed** |
 
 ---
 
@@ -242,6 +275,45 @@ AssertionError: 登录请求体缺少 username 字段（后端 LoginRequest 要�
 
 > 无论选哪个，**必须同步关闭或收窄前端演示模式**：
 > `VITE_DEMO_AUTH=false` 应成为联调环境默认，避免再次掩盖真实链路问题。
+
+### 证据留存（文本化留证，2026-12-05 口径）
+
+> 依据《README.md》第八节「测试产物与证据留存策略」：**失败以「可复现用例 + 文本证据条目」留证，
+> 二进制截图不入库**。
+
+**运行快照**
+
+| 项 | 值 |
+|---|---|
+| 前端 dev server | `http://localhost:5173`（Vite / Electron 118 / 1440×900） |
+| 后端 | `http://localhost:8080` 运行期未启动 → `POST /api/v1/auth/login` 返回 500 |
+| 被测规格 | `e2e/cypress/e2e/01-login.cy.ts`（`E2E 登录与路由守卫`，5 个用例） |
+| 失败面 | 3 个用例失败 × Cypress 重试 2 次 = **6 张失败截图** |
+
+**逐用例断言失败信息**
+
+| 用例 | 断言失败信息 | 判定 |
+|---|---|---|
+| `test_login_valid_credentials_enter_evaluate_page` | `expected /login to not include /login`（伴随 `(xhr) POST 500 /api/v1/auth/login`） | 登录未成功，未跳转评估页 |
+| `test_login_request_payload_uses_username_field` | `登录请求体缺少 username 字段（后端 LoginRequest 要求 username）`；`expected { Object (email, password) } to have property 'username'` | **契约字段名漂移（核心证据）** |
+| `test_login_token_is_stored_in_localstorage` | `登录后未保存令牌` | 令牌未签发、未写入 `aisspro.token` |
+| `test_login_invalid_credentials_shows_error` | — | 通过（错误提示可见，仍停留 `/login`） |
+| `test_login_unauthenticated_redirects_to_login_with_redirect` | — | 通过（未登录访问受保护页重定向并带 `redirect`） |
+
+**页面状态（截图的文字化描述）**：账号框 `placeholder="请输入邮箱"`（值 `qa_tester`）、密码框掩码显示；
+提示条「**后端鉴权接口尚未就绪 —— 可使用本地演示模式进入系统（不调用后端鉴权接口、不产生任何真实业务数据）**」；
+页脚 `TODO(frontend→backend): 登录接口 POST /api/v1/auth/login 待 @Backend 联调`。
+
+**截图留存与内容核验**
+
+1. 6 张 PNG（≈3.2 MB）已随提交 `c079b57` 移出索引，现仅存于历史提交 `57004d9`；
+   `e2e/.gitignore` 第 8 行 `cypress/screenshots/` 持续将其挡在索引外（`git check-ignore -v` 可复核）。
+2. **逐张内容核验**：仅含本地登录页、测试账号 `qa_tester`、密码掩码、断言高亮与 `POST 500` 报错；
+   **不含 JWT / token 明文 / 公司名称 / 合同金额 / 个人信息** → 不构成公开范围问题，
+   **不做历史重写**（需二次 force-push，收益不抵风险）。
+3. 6 张 PNG 保留在本机 `e2e/cypress/screenshots/01-login.cy.ts/` 下供排查，**不随仓库分发**。
+4. 复现命令：`cd e2e && npm install && npx cypress run --spec "cypress/e2e/01-login.cy.ts"`
+   （需先起前端 5173 与后端 8080）。
 
 ---
 

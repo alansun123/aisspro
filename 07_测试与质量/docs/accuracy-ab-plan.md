@@ -79,8 +79,12 @@
 
 ## 四、实测结果（Track 1，已执行）
 
-> 数据来源：**SYNTHETIC DATA**（seed=42）｜ 模型版本：`xgboost-loc-v1` ｜ 测试集：600 条
+> 数据来源：**SYNTHETIC DATA**（seed=42）｜ 模型版本：`xgb-loc-v1` ｜ 测试集：600 条
 > 复现命令：`cd 05_AI模型项目 && ./.venv/bin/python ../../07_测试与质量/ab/run_ab_test.py`
+>
+> **版本号勘误（2026-12-05，A3 通知）**：本行原写 `xgboost-loc-v1`（A3 训练产物按算法名拼装的旧版本号），
+> D-001 修复后模型版本号收敛为 `config.MODEL_VERSION` 唯一来源 `xgb-loc-v1`，
+> 与看板冻结契约、A2 的 `expected-model-version` 及 `reports/ab/ab_report.*` 记录一致。
 
 | 指标 | 规则基线（A） | 模型基线（B） | 判读 |
 |---|---|---|---|
