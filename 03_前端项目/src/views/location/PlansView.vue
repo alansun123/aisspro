@@ -121,10 +121,14 @@ const auth = useAuthStore()
  *
  * 后端 `DELETE /api/v1/locations/{id}` 仅 ADMIN 可用（D-003 裁决：本期无归属模型，
  * 破坏性删除收敛到管理员，USER 调用返回 403 / 3002）。
- * 前端据 JWT 的 `roles` 声明判定：非管理员禁用按钮并给出说明，避免必然失败的请求；
- * 本地演示会话不连后端，放开按钮以便于走通 UI 流程。
+ *
+ * 前端据 JWT 的 `roles` 声明判定，**fail-open**：
+ * - 明确是 `USER` → 禁用按钮并给出说明，避免必然失败的请求；
+ * - `ADMIN` / 演示会话 → 放行；
+ * - 角色解析不出来（旧令牌 / 解析异常，`roles` 为空）→ 仍然放行，由服务端裁决，
+ *   避免把管理员误锁在门外。
  */
-const canRemove = computed(() => auth.isAdmin || auth.isDemo)
+const canRemove = computed(() => auth.isAdmin || auth.isDemo || auth.roles.length === 0)
 
 onMounted(() => {
   void plansStore.fetchPlans()

@@ -278,7 +278,8 @@ pnpm format
 - 后端 `GET /api/v1/locations`（列表）与 `DELETE /api/v1/locations/{id}`（取消收藏）**已由 @Backend 实现**，
   前端类型与调用已对齐；**尚未做真实后端联调实测**（本机未起后端容器），待 @QA 补跑 `03-plan-compare.cy.ts` 验证。
 - 「取消收藏」为破坏性操作，后端按 D-003 裁决**仅 ADMIN 角色**可调用；
-  前端据 JWT 的 `roles` 声明禁用普通用户的按钮并给出说明（本地演示会话除外）。
+  前端据 JWT 的 `roles` 声明禁用**明确判定为 USER** 的按钮并给出说明；
+  角色解析不出来（旧令牌 / 解析异常）时**放行**，交给服务端裁决，避免把管理员误锁在门外；本地演示会话同样放行。
 
 ## 十、缺陷与契约裁决落地记录（2026-12-05 · Chief 裁决）
 
@@ -292,7 +293,7 @@ pnpm format
 | 裁决 六·3 登录与 401     | 登录路径 `POST /api/v1/auth/login`；401 或业务码 3001 → 清令牌 → `/login?redirect=<原路径>`；登录接口自身 401 不跳转                                                                                                                                                                                                                            | 已落地                   |
 | 裁决 七 端点缺口         | @Backend 已实现 `GET /api/v1/locations`（分页 + `latest_score` 内嵌）与 `DELETE /api/v1/locations/{id}`（逻辑删除，仅 ADMIN）：前端类型、调用与注释同步更新，**待 @QA 真实后端验证**后再标记通过                                                                                                                                                | 已对齐，待 QA 验证       |
 | **D-003** 越权 3002      | 按后端 `ErrorCode` 枚举区分 3001（会话失效 → 清令牌跳登录）与 3002（角色越权 → **保留会话**仅提示）、3003（限流 → 仅提示）；此前整个 3xxx 段被判鉴权失败，会把越权用户误登出                                                                                                                                                                    | 已修，附回归用例         |
-| **D-003** 前端角色感知   | 后端已落地 JWT `roles` 声明（ADMIN / USER）且 `DELETE /api/v1/locations/{id}` 仅 ADMIN 可用：前端由令牌派生 `roles` / `isAdmin`（`utils/token.ts` + `stores/auth.ts`），非管理员的「取消收藏」按钮禁用并给出说明，避免必然 403 的请求；`token-roles.spec.ts` 锁定解析行为                                                                       | 已落地，附回归用例       |
+| **D-003** 前端角色感知   | 后端已落地 JWT `roles` 声明（ADMIN / USER）且 `DELETE /api/v1/locations/{id}` 仅 ADMIN 可用：前端由令牌派生 `roles` / `isAdmin`（`utils/token.ts` + `stores/auth.ts`），非管理员的「取消收藏」按钮禁用并给出说明（**fail-open**：仅在明确判定为 USER 时禁用，角色未知时放行），避免必然 403 的请求；`token-roles.spec.ts` 锁定解析行为          | 已落地，附回归用例       |
 | 裁决 十一 规范偏差       | ESLint 组合、关闭 `no-void`、表单 `novalidate` 三处偏差**获 Chief 批准**，见本文件「与 `02_开发规范.md` 的有意偏差」                                                                                                                                                                                                                            | 已批准                   |
 
 ### 联调顺序建议（给 @QA 与 @Backend）
