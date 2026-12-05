@@ -47,7 +47,7 @@
 | `POST` | `/api/v1/locations` | 保存选址方案（写入 `locations`，自然键幂等 upsert） | ADMIN / USER |
 | `GET` | `/api/v1/locations` | **方案列表**（分页 + `keyword` 模糊搜索，元素内嵌 `latest_score`），供「保存方案 → 方案对比」 | ADMIN / USER |
 | `GET` | `/api/v1/locations/{id}` | 查询选址方案详情（含最新评分） | ADMIN / USER |
-| `DELETE` | `/api/v1/locations/{id}` | **逻辑删除（软删）**方案，返回删除前快照 | ADMIN / USER |
+| `DELETE` | `/api/v1/locations/{id}` | **逻辑删除（软删）**方案，返回删除前快照 | **仅 ADMIN**（USER → 403 / 3002） |
 | `GET` | `/api/v1/data/poi` | **接口 3** POI 半径查询（封装 A4 的 `pois_within_radius`） | ADMIN / USER |
 | `GET` | `/actuator/health` | 健康检查（供 @DevOps 探活） | 匿名 |
 | `GET` | `/v3/api-docs` | springdoc 运行时 OpenAPI | JWT |
@@ -200,16 +200,19 @@
 | `GET /api/v1/locations` | ✅ | ✅ | 方案列表（全量视图，见下） |
 | `GET /api/v1/locations/{id}` | ✅ | ✅ | 方案详情 |
 | `GET /api/v1/data/poi` | ✅ | ✅ | POI 查询 |
-| `DELETE /api/v1/locations/{id}` | ✅ | ✅ | 软删方案（与列表同一口径） |
+| `DELETE /api/v1/locations/{id}` | ✅ | ❌ **3002** | 破坏性操作，仅管理员 |
 
-**本期权限口径**：本期**不交付资源级归属**（`locations` 冻结 9 字段中没有归属人字段，
-落地须走正式契约变更申请并与甲方规格对齐）。没有归属信息时，方案列表与详情本就是**全量视图**，
-因此列表、详情、删除三条链路对 ADMIN 与 USER **保持同一口径**：
+**为什么删除收敛到 ADMIN**：本期**不交付资源级归属**（`locations` 冻结 9 字段中没有归属人字段，
+落地须走正式契约变更申请并与甲方规格对齐）。没有归属信息时，普通用户无法证明某个方案归自己所有，
+因此把破坏性删除收敛到管理员，作为本期唯一可稳定复现的 3002 场景。
 
-- 列表是「保存方案 → 方案对比」（US-025 / US-024）的数据来源，详情与删除是同一条链路的
-  前后两步；只对其中一步设限会造成「看得到却删不掉」的断裂，直接切断前端演示与 A5 的 E2E 链路；
-- 资源级（按人过滤）的管理视图、破坏性操作的管理化，随归属字段落地后统一实施；
-- 本期越权（3002）的稳定复现路径是「**令牌缺少有效角色声明**」，见下方第三节。
+**为什么列表不对 USER 设限**：详情接口 `GET /api/v1/locations/{id}` 本就对 USER 开放，
+列表再单独设限只是「半数保护」；列表是「保存方案 → 方案对比」（US-025 / US-024）的数据来源，
+对 USER 设限会直接切断前端演示链路。故列表与详情保持同一权限口径（全量视图）。
+
+> **给 @A1 / @A5 的操作口径**：前端「方案列表 → 取消收藏」这条链路请使用 **ADMIN 账号**登录
+> （本地 `local` profile 的演示账号 `admin` 即 ADMIN；A5 联调环境见「四·三 · 1·一」），
+> 否则点「取消收藏」会得到 403 / 3002 —— 这是预期行为，不是缺陷。
 
 ### 令牌缺角色声明的处理
 
@@ -275,7 +278,7 @@ docker run --rm --name aisspro-backend-qa -p 8080:8080 \
   -e POSTGRES_DB=aisspro_qa_test -e POSTGRES_USER=postgres \
   -e POSTGRES_PASSWORD=dev_only_change_me \
   -e JWT_SECRET=aisspro-qa-local-only-test-secret-key-0123456789 \
-  -e 'AUTH_USERS=qa_tester:$2y$10$niLUjV8uNy6aHHzmYVV7x.JMFoETqoZOG5jI3b9uFQNAq5I80bw8q:USER,qa_tester_b:$2y$10$Hrrf5jJUBjd3za/kyaIt4uIWkpq4lDx5gziyZ8HmHLt7zU0HoM/8y:USER' \
+  -e 'AUTH_USERS=qa_tester:$2y$10$niLUjV8uNy6aHHzmYVV7x.JMFoETqoZOG5jI3b9uFQNAq5I80bw8q:ADMIN,qa_tester_b:$2y$10$Hrrf5jJUBjd3za/kyaIt4uIWkpq4lDx5gziyZ8HmHLt7zU0HoM/8y:USER' \
   -e AI_SERVICE_URL=http://host.docker.internal:8000 \
   -v "$PWD":/w -w /w maven:3.9-eclipse-temurin-17 \
   mvn -q spring-boot:run
@@ -283,7 +286,9 @@ docker run --rm --name aisspro-backend-qa -p 8080:8080 \
 
 - 演示账号与 A5 的 `qa_env.py` 对齐：`qa_tester` / `Qa@Test2026`、`qa_tester_b` / `Qa@Test2026b`
   （上表只给 BCrypt 哈希，明文口令不写入仓库）；
-- 需要管理员角色时，把该账号的角色后缀改为 `:ADMIN`；
+- **角色映射**：`qa_tester` → **ADMIN**（前端 E2E 的「取消收藏」走 `DELETE`，该接口仅 ADMIN 可用），
+  `qa_tester_b` → **USER**（用于复现 3002 越权路径）；
+  A5 自签令牌若要调 `DELETE /api/v1/locations/{id}`，`roles` 需为 `["ADMIN"]`；
 - 后端启动后 `GET /actuator/health` 返回 `UP` 即就绪；Flyway 自动执行 V1~V3 迁移；
 - 全栈（PostGIS + Redis + MinIO + ES + AI 服务 + 后端 + 前端）由 A6 的
   `08_基础设施/docker/docker-compose.full.yml` 一键拉起，后端镜像构建上下文即本目录。
@@ -308,37 +313,43 @@ AUTH_USERS=username:bcryptHash[:ROLE],username2:bcryptHash[:ROLE]
 > 演示口令为**本地开发用弱口令**，禁止用于测试 / 生产环境；生产一律用环境变量注入
 > `AUTH_USERS` 与 `JWT_SECRET`。
 
-### 3. 3002 怎么复现（令牌缺少有效角色声明）
-
-本期受保护端点的权限表达式统一为 `hasAnyRole('ADMIN','USER')`：
-**令牌必须携带有效角色声明**，否则一律按越权处理（3002），不做「只登录不授权」的放行。
-因此可稳定复现 3002 的方式是：用一个**不带 `roles` 声明**（或角色声明被剥掉）的合法令牌访问受保护接口。
+### 3. 3002 怎么复现（越权 = USER 调 ADMIN-only 的删除）
 
 ```bash
-# 1) 造一个不带 roles 声明的合法令牌（HS256，密钥 = 后端 JWT_SECRET）
-NO_ROLE_TOKEN=$(python3 -c '
-import base64,hmac,hashlib,json,time,os
-secret=os.environ.get("JWT_SECRET","local-demo-only-secret-key-0123456789-abcdef").encode()
-b=lambda x: base64.urlsafe_b64encode(x).rstrip(b"=").decode()
-h=b(json.dumps({"alg":"HS256","typ":"JWT"},separators=(",",":")).encode())
-p=b(json.dumps({"sub":"viewer","iss":"aisspro-backend","exp":int(time.time())+3600},separators=(",",":")).encode())
-s=h+"."+p
-print(s+"."+b(hmac.new(secret,s.encode(),hashlib.sha256).digest()))')
+# 1) 用普通账号登录，取 USER 令牌
+USER_TOKEN=$(curl -s -X POST http://127.0.0.1:8080/api/v1/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"username":"viewer","password":"Viewer@2026"}' | python3 -c 'import sys,json;print(json.load(sys.stdin)["data"]["token"])')
 
-# 2) 用它访问受保护接口 → 期望 HTTP 403 + code 3002
-curl -i http://127.0.0.1:8080/api/v1/locations -H "Authorization: Bearer $NO_ROLE_TOKEN"
+# 2) 先用管理员建一个方案
+ADMIN_TOKEN=$(curl -s -X POST http://127.0.0.1:8080/api/v1/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"username":"admin","password":"Aisspro@2026"}' | python3 -c 'import sys,json;print(json.load(sys.stdin)["data"]["token"])')
+PLAN_ID=$(curl -s -X POST http://127.0.0.1:8080/api/v1/locations \
+  -H "Authorization: Bearer $ADMIN_TOKEN" -H 'Content-Type: application/json' \
+  -d '{"name":"复现3002用方案","longitude":121.4737,"latitude":31.2304,"brand_type":"餐饮","budget_per_sqm":800}' \
+  | python3 -c 'import sys,json;print(json.load(sys.stdin)["data"]["id"])')
+
+# 3) USER 调删除 → 期望 HTTP 403 + code 3002
+curl -i -X DELETE "http://127.0.0.1:8080/api/v1/locations/$PLAN_ID" \
+  -H "Authorization: Bearer $USER_TOKEN"
 # HTTP/1.1 403
 # {"code":3002,"message":"无权访问该资源","data":null,"pagination":null,"details":null,...}
 
-# 3) 正常账号登录后，列表 / 详情 / 删除均放行
-TOKEN=$(curl -s -X POST http://127.0.0.1:8080/api/v1/auth/login \
-  -H 'Content-Type: application/json' \
-  -d '{"username":"viewer","password":"Viewer@2026"}' | python3 -c 'import sys,json;print(json.load(sys.stdin)["data"]["token"])')
-curl -s "http://127.0.0.1:8080/api/v1/locations?page=1&size=20" -H "Authorization: Bearer $TOKEN"
+# 4) ADMIN 调删除 → 期望 HTTP 200 + 删除前快照
+curl -X DELETE "http://127.0.0.1:8080/api/v1/locations/$PLAN_ID" \
+  -H "Authorization: Bearer $ADMIN_TOKEN"
 ```
 
-> 说明：登录响应里的 `data.roles` 就是该账号的角色来源（A5 可据此断言「角色可追溯到登录凭据」）；
+**第二条 3002 路径（令牌缺少角色声明）**：本期受保护端点要求令牌携带有效角色声明，
+缺失或无法识别的角色一律按越权处理（3002），不做「只登录不授权」的放行 ——
+用 `JWT_SECRET` 自签一个**不带 `roles`** 的令牌访问 `/api/v1/locations` 即可复现 403 / 3002。
+
+> **给 @QA（@A5）的断言提示**：3002 = HTTP 403 + 业务码 `3002` + `message="无权访问该资源"`；
+> 未认证是 401 / `3001`，限流是 429 / `3003`，三者互斥。
+> 登录响应里的 `data.roles` 就是该账号的角色来源（可据此断言「角色可追溯到登录凭据」）；
 > 用 `{"email":"viewer","password":"..."}` 登录同样通过（`email` 为 `username` 的兼容别名，缺陷 D-004）。
+> **注意**：A5 自签令牌若要调 `DELETE /api/v1/locations/{id}`，`roles` 需为 `["ADMIN"]`。
 
 > **给 @QA（@A5）的断言提示**：3002 = HTTP 403 + 业务码 `3002` + `message="无权访问该资源"`；
 > 未认证是 401 / `3001`，限流是 429 / `3003`，三者互斥。
@@ -450,6 +461,16 @@ docker run --rm -p 8080:8080 \
 | 删除后查详情 | 404 + `code=2001` | ✅ `{"code":2001,"message":"选址方案不存在: id=8",...}` |
 | D-004 `email` 别名登录 | 200 | ✅ `{"email":"admin"}` → `username=admin` |
 | D-004 `username` 与 `email` 并存 | 以 `username` 为准 | ✅ `username=admin`（`email` 被忽略） |
+
+**A2 本轮复测（干净 PostGIS 容器 + 真实镜像）**：在**全新数据库**（无历史数据）上重跑端到端断言
+**17 项全部通过** —— 登录与角色下发、`email` 别名登录、保存方案、列表（分页 + `keyword` 过滤 +
+`latest_score` 字段）、详情、USER 删除 → 403 / 3002、ADMIN 删除 → 200 + 删除前快照、
+软删后详情 → 404 / 2001、软删后列表不含该方案、**软删落库行保留且 `is_deleted=true`**、
+**无 `roles` 声明的令牌 → 403 / 3002**、未认证 → 401 / 3001。
+单元测试同期 **133 个用例全绿**，`mvn verify` 的 JaCoCo 门禁通过（`All coverage checks have been met.`）。
+
+> **联调提示**：A5 的隔离库必须是**干净库**。若沿用留有历史数据的库，首轮冒烟的 `pagination.total`
+> 会把旧行一并计入（不影响功能，但会影响断言），这是本轮实测踩到过的坑。
 
 ---
 
