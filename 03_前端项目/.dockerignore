@@ -1,0 +1,33 @@
+# ======================================================================================
+# Docker 构建上下文排除规则（前端目录级兜底）
+#
+# ⚠️ 位置说明（重要）：
+# .dockerignore 是从**构建上下文根目录**解析的，规则一律**相对于本目录**书写。
+#
+# 当前前端镜像的构建上下文是**仓库根**（Dockerfile 位于 08_基础设施/docker/ 内，
+# 见 `docker build -f 08_基础设施/docker/frontend.Dockerfile -t aisspro/frontend:0.1.0 .`），
+# 实际生效的是同目录的 `frontend.Dockerfile.dockerignore`（BuildKit 下与 Dockerfile
+# 同目录的 <Dockerfile>.dockerignore 优先于上下文根的 .dockerignore）。
+#
+# 因此本文件属于**兜底**：当有人把构建上下文改成本目录，或把 Dockerfile 改成
+# `COPY . .` 时，本文件可避免把本机 399M 的 node_modules/ 等大体积目录打进上下文。
+# ======================================================================================
+
+# ---- 依赖与构建产物（本机实测 node_modules 399M）----
+node_modules/
+dist/
+coverage/
+
+# ---- 工具缓存 ----
+.vite/
+.eslintcache
+*.tsbuildinfo
+
+# ---- 日志与系统文件 ----
+*.log
+.DS_Store
+
+# ---- 运行时环境变量（含密钥，绝不入镜像；保留无密钥的样例）----
+.env
+.env.*
+!.env.example

@@ -25,16 +25,17 @@
 
 ### 2.1 工程骨架
 
-| 路径                                   | 说明                                               |
-| -------------------------------------- | -------------------------------------------------- |
-| `package.json`                         | 依赖与脚本（dev / build / test / lint / format）   |
-| `vite.config.ts`                       | `@` 别名、`/api` 代理到后端、Vitest 配置入口       |
-| `vitest.config.ts`                     | 单元测试配置（jsdom 环境）                         |
-| `tsconfig.json` / `tsconfig.node.json` | TS 配置（`strict: true`，禁止隐式 any）            |
-| `.eslintrc.cjs`                        | ESLint（Vue3 + Airbnb TypeScript 风格 + Prettier） |
-| `.prettierrc.json`                     | Prettier，行宽 120                                 |
-| `.env.example`                         | 环境变量样例（**不含任何真实密钥**）               |
-| `index.html`                           | 应用入口 HTML                                      |
+| 路径                                   | 说明                                                                 |
+| -------------------------------------- | -------------------------------------------------------------------- |
+| `package.json`                         | 依赖与脚本（dev / build / test / lint / format）                     |
+| `vite.config.ts`                       | `@` 别名、`/api` 代理到后端、Vitest 配置入口                         |
+| `vitest.config.ts`                     | 单元测试配置（jsdom 环境）                                           |
+| `tsconfig.json` / `tsconfig.node.json` | TS 配置（`strict: true`，禁止隐式 any）                              |
+| `.eslintrc.cjs`                        | ESLint（Vue3 + Airbnb TypeScript 风格 + Prettier）                   |
+| `.prettierrc.json`                     | Prettier，行宽 120                                                   |
+| `.env.example`                         | 环境变量样例（**不含任何真实密钥**）                                 |
+| `.dockerignore`                        | Docker 构建上下文排除规则（前端目录级兜底，排除 `node_modules/` 等） |
+| `index.html`                           | 应用入口 HTML                                                        |
 
 ### 2.2 类型与契约
 
