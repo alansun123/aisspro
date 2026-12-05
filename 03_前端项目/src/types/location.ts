@@ -41,8 +41,19 @@ export type RadiusOption = (typeof RADIUS_OPTIONS)[number]
 /* 评分维度（5 项，权重可自定义，总和归一化到 1.0）                              */
 /* -------------------------------------------------------------------------- */
 
-/** 5 个评分维度的 code —— 与契约 `weights` / `dimensions[].code` 对应 */
-export const DIMENSION_CODES = ['traffic', 'competition', 'rent', 'population', 'visibility'] as const
+/**
+ * 5 个评分维度的 code —— 与契约 `weights` / `dimensions[].code` 对应
+ *
+ * **顺序即冻结契约顺序**（看板「评分维度（5 项）」）：
+ * `traffic` 人流量 / `population` 客群匹配度 / `rent` 租金性价比 /
+ * `competition` 竞争环境 / `visibility` 可视性与可达性
+ *
+ * 缺陷 D-005：此前前端按 `traffic / competition / rent / population / visibility` 渲染，
+ * 与冻结契约、与 A3 `features.py` 的 `DIMENSIONS` 注册表均不一致。
+ * 雷达图轴序、贡献度柱序、权重滑块序、方案对比雷达轴序全部以本常量派生，
+ * 改动本常量即同步生效（渲染侧不再各自硬编码顺序）。
+ */
+export const DIMENSION_CODES = ['traffic', 'population', 'rent', 'competition', 'visibility'] as const
 export type DimensionCode = (typeof DIMENSION_CODES)[number]
 
 /** 维度中文标签（看板「评分维度（5 项）」） */
@@ -122,11 +133,31 @@ export interface ILocationCriteria {
 }
 
 /**
- * 已保存方案
+ * 方案最近一次评分（后端 `LocationScoreView`，snake_case）
  *
- * 前 7 项对应 `locations` 表冻结字段；`total_score / dimensions / model_version /
- * risk_level / data_source` 来自关联的 `location_scores`。
- * `radius_m / weights / remark` 为**待 @Backend 确认的扩展字段**（见 README 第六节）。
+ * 后端未在方案详情中回传 `data_source`，该字段由前端从评估时的候选点位本地记录。
+ */
+export interface ILatestScore {
+  id: number
+  location_id: number
+  /** 综合评分 0–100 */
+  total_score: number
+  /** 五维评分分解 */
+  dimensions: IDimension[]
+  /** 模型版本 */
+  model_version: string
+  risk_level: RiskLevel
+  /** 评分计算时间 */
+  evaluated_at: string
+}
+
+/**
+ * 已保存方案（后端 `LocationDetailResponse`，snake_case）
+ *
+ * - `id / name / longitude / latitude / brand_type / budget_per_sqm / created_at / updated_at / latest_score`
+ *   为后端返回字段；
+ * - `radius_m / weights / evaluation_id / remark / data_source` 为**后端契约暂未覆盖的字段**，
+ *   由前端本地补全（见 `src/utils/local-plans.ts`），仅用于本机会话的回顾与重新评估。
  */
 export interface ISavedPlan {
   id: number
@@ -135,30 +166,29 @@ export interface ISavedPlan {
   latitude: number
   brand_type: BrandType
   budget_per_sqm: number
-  /** 评估半径（扩展字段，待确认） */
+  /** 创建时间 */
+  created_at?: string
+  /** 最后更新时间 */
+  updated_at?: string
+  /** 最近一次评分（无评分记录时为 null） */
+  latest_score?: ILatestScore | null
+  /** 评估半径（本地补全） */
   radius_m?: RadiusOption
-  /** 评估时使用的权重（扩展字段，待确认） */
+  /** 评估时使用的权重（本地补全） */
   weights?: IWeights
-  /** 综合评分 0–100 */
-  total_score?: number
-  /** 维度分解 */
-  dimensions?: IDimension[]
-  /** 模型版本 */
-  model_version?: string
-  risk_level?: RiskLevel
-  data_source?: DataSource
-  /** 方案备注（US-025 AC3） */
+  /** 本次评估的 evaluation_id（本地补全） */
+  evaluation_id?: string
+  /** 方案备注（本地补全，US-025 AC3） */
   remark?: string
-  is_deleted: boolean
-  created_at: string
-  updated_at: string
+  /** 数据来源（本地补全，继承评估时的候选点位） */
+  data_source?: DataSource
 }
 
 /**
  * 保存方案请求体
  *
- * 必填字段与 `locations` 表冻结字段一一对应；
- * `radius_m / weights / evaluation_id` 为可选扩展字段，**是否被后端 DTO 接受待确认**。
+ * 严格对齐后端 `SaveLocationRequest` 的 5 个字段（后端未开启
+ * `fail-on-unknown-properties`，多传字段会被静默丢弃，故不传）。
  */
 export interface ISavePlanRequest {
   name: string
@@ -166,10 +196,6 @@ export interface ISavePlanRequest {
   latitude: number
   brand_type: BrandType
   budget_per_sqm: number
-  radius_m?: RadiusOption
-  weights?: IWeights
-  evaluation_id?: string
-  remark?: string
 }
 
 /* -------------------------------------------------------------------------- */

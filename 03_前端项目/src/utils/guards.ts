@@ -19,6 +19,7 @@ import {
   type IDimension,
   type IEvaluateRequest,
   type IEvaluateResponse,
+  type ILatestScore,
   type ILocation,
   type ISavedPlan,
   type IWeights,
@@ -128,7 +129,24 @@ export function isIEvaluateRequest(value: unknown): value is IEvaluateRequest {
   )
 }
 
-/** 已保存方案守卫 */
+/** 方案最近一次评分守卫（后端 LocationScoreView） */
+export function isILatestScore(value: unknown): value is ILatestScore {
+  if (!isRecord(value)) return false
+  if (!isFiniteNumber(value.id)) return false
+  if (!isFiniteNumber(value.location_id)) return false
+  if (!isFiniteNumber(value.total_score)) return false
+  if (!Array.isArray(value.dimensions) || !value.dimensions.every(isIDimension)) return false
+  if (!isNonEmptyString(value.model_version)) return false
+  if (!isRiskLevel(value.risk_level)) return false
+  return isNonEmptyString(value.evaluated_at)
+}
+
+/**
+ * 已保存方案守卫
+ *
+ * 必填字段对齐后端 `LocationDetailResponse`；
+ * `latest_score` 可为 null（方案尚未评分）；本地补全字段可选。
+ */
 export function isISavedPlan(value: unknown): value is ISavedPlan {
   if (!isRecord(value)) return false
   const baseOk =
@@ -139,11 +157,15 @@ export function isISavedPlan(value: unknown): value is ISavedPlan {
     isBrandType(value.brand_type) &&
     isFiniteNumber(value.budget_per_sqm)
   if (!baseOk) return false
-  if (value.dimensions !== undefined && !Array.isArray(value.dimensions)) return false
-  if (value.dimensions !== undefined && !value.dimensions.every(isIDimension)) return false
-  if (value.total_score !== undefined && !isFiniteNumber(value.total_score)) return false
-  if (value.risk_level !== undefined && !isRiskLevel(value.risk_level)) return false
+
+  if (value.latest_score !== undefined && value.latest_score !== null && !isILatestScore(value.latest_score)) {
+    return false
+  }
+  if (value.weights !== undefined && !isWeights(value.weights)) return false
+  if (value.radius_m !== undefined && !isRadiusOption(value.radius_m)) return false
   if (value.data_source !== undefined && !isDataSource(value.data_source)) return false
+  if (value.created_at !== undefined && !isNonEmptyString(value.created_at)) return false
+  if (value.updated_at !== undefined && !isNonEmptyString(value.updated_at)) return false
   return true
 }
 

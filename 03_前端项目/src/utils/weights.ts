@@ -14,18 +14,18 @@ import { DIMENSION_CODES, type IWeights } from '@/types/location'
  */
 export const DEFAULT_RAW_WEIGHTS: IWeights = {
   traffic: 30,
-  competition: 20,
-  rent: 20,
   population: 20,
+  rent: 20,
+  competition: 20,
   visibility: 10,
 }
 
 /** 默认权重 —— **归一化后（总和 1.0）**，取自看板接口 1 请求样例 */
 export const DEFAULT_NORMALIZED_WEIGHTS: IWeights = {
   traffic: 0.3,
-  competition: 0.2,
-  rent: 0.2,
   population: 0.2,
+  rent: 0.2,
+  competition: 0.2,
   visibility: 0.1,
 }
 

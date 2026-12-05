@@ -37,8 +37,8 @@ interface Props {
 
 const props = defineProps<Props>()
 
-/** 有评分的方案 */
-const scoredPlans = computed(() => props.plans.filter((plan) => typeof plan.total_score === 'number'))
+/** 有评分的方案（评分嵌套在后端 `latest_score` 中） */
+const scoredPlans = computed(() => props.plans.filter((plan) => typeof plan.latest_score?.total_score === 'number'))
 
 /** 最优 / 最差方案标签 */
 function scoreLabel(score: number, isBest: boolean, isWorst: boolean): string {
@@ -57,7 +57,7 @@ function scoreBorderColor(isBest: boolean, isWorst: boolean): string {
 const barOption = computed<EChartsOption>(() => {
   const plans = scoredPlans.value
   const names = plans.map((plan) => plan.name)
-  const scores = plans.map((plan) => Number((plan.total_score ?? 0).toFixed(1)))
+  const scores = plans.map((plan) => Number((plan.latest_score?.total_score ?? 0).toFixed(1)))
   const maxScore = scores.length > 0 ? Math.max(...scores) : 0
   const minScore = scores.length > 0 ? Math.min(...scores) : 0
 
@@ -102,10 +102,10 @@ const barOption = computed<EChartsOption>(() => {
 
 const radarSeries = computed(() =>
   props.plans
-    .filter((plan) => Array.isArray(plan.dimensions) && plan.dimensions.length > 0)
+    .filter((plan) => Array.isArray(plan.latest_score?.dimensions) && plan.latest_score!.dimensions.length > 0)
     .map((plan) => {
       const values = DIMENSION_CODES.map((code) => {
-        const dimension = plan.dimensions?.find((item) => item.code === code)
+        const dimension = plan.latest_score?.dimensions?.find((item) => item.code === code)
         return dimension ? dimension.score : 0
       })
       return {

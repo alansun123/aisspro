@@ -8,7 +8,8 @@
         <el-tab-pane label="邮箱 + 密码" name="password">
           <el-form label-position="top" @submit.prevent="onPasswordLogin">
             <el-form-item label="邮箱">
-              <el-input v-model="passwordForm.email" placeholder="请输入邮箱" autocomplete="username" />
+              <el-input v-model="passwordForm.account" placeholder="请输入邮箱" autocomplete="username" />
+              <div class="text-muted">后端登录契约字段为 username，此处填写的邮箱即作为 username 下发。</div>
             </el-form-item>
             <el-form-item label="密码">
               <el-input
@@ -27,21 +28,24 @@
         </el-tab-pane>
 
         <el-tab-pane label="手机号 + 验证码" name="sms">
+          <el-alert class="login-view__sms-alert" type="warning" :closable="false" show-icon>
+            <template #title>后端尚未提供短信验证码登录接口</template>
+            <div class="text-muted">
+              当前后端登录契约只有 <code>POST /api/v1/auth/login</code>（username + password），
+              短信验证码登录（US-002）待 @Backend 提供接口后再启用，本页暂不发起请求。
+            </div>
+          </el-alert>
           <el-form label-position="top" @submit.prevent="onSmsLogin">
             <el-form-item label="手机号">
-              <el-input v-model="smsForm.phone" placeholder="请输入手机号" />
+              <el-input v-model="smsForm.phone" placeholder="请输入手机号" disabled />
             </el-form-item>
             <el-form-item label="验证码">
               <div class="login-view__sms">
-                <el-input v-model="smsForm.code" placeholder="请输入验证码" />
-                <el-button :disabled="countdown > 0" @click="startCountdown">
-                  {{ countdown > 0 ? `${countdown}s` : '获取验证码' }}
-                </el-button>
+                <el-input v-model="smsForm.code" placeholder="请输入验证码" disabled />
+                <el-button :disabled="true">获取验证码</el-button>
               </div>
             </el-form-item>
-            <el-button type="primary" class="login-view__submit" native-type="submit" :loading="loading">
-              登录
-            </el-button>
+            <el-button type="primary" class="login-view__submit" native-type="submit" disabled>登录</el-button>
           </el-form>
         </el-tab-pane>
       </el-tabs>
@@ -50,15 +54,19 @@
 
       <div v-if="demoAuthEnabled" class="login-view__demo">
         <el-alert type="warning" :closable="false" show-icon>
-          <template #title>后端鉴权接口尚未就绪</template>
-          <div class="text-muted">可使用本地演示模式进入系统（不调用后端鉴权接口、不产生任何真实业务数据）。</div>
+          <template #title>本地演示模式</template>
+          <div class="text-muted">
+            仅在本机排查界面问题时使用：不调用后端鉴权接口，令牌为本地占位串，后端会拒绝该令牌，
+            因此评估等需要鉴权的接口仍会失败。联调请使用真实账号登录。
+          </div>
         </el-alert>
         <el-button class="login-view__submit" plain type="warning" @click="enterDemo">进入本地演示模式</el-button>
       </div>
 
       <p class="login-view__tip text-muted">
-        TODO(frontend→backend)：登录接口 <code>POST /api/v1/auth/login</code> 待 @Backend 联调；
-        当前表单已按统一响应体与 JWT 规范实现。
+        登录接口：<code>POST /api/v1/auth/login</code>，请求体 <code>{ username, password }</code>（后端
+        <code>LoginRequest</code> 契约），响应 <code>data.token</code> 为 JWT，后续请求以
+        <code>Authorization: Bearer &lt;token&gt;</code> 携带。
       </p>
     </div>
   </div>
@@ -66,18 +74,27 @@
 
 <script setup lang="ts">
 /**
- * 登录页（US-002 手机号+验证码 / US-003 邮箱+密码）
+ * 登录页（US-003 邮箱+密码；US-002 手机号+验证码待后端提供接口）
  *
- * 接口 `POST /api/v1/auth/login` 由 @Backend 提供，未就绪前不做任何 mock。
+ * 契约：后端 `LoginRequest { username, password }` → `ApiResponse.data.token`（JWT）。
+ * 缺陷 D-004 修复：请求体由 `email` 改为 `username`，与后端逐字段对齐。
  */
 import { ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { DEMO_AUTH_ENABLED, post } from '@/utils/request'
+import { buildLoginPayload, type ILoginPayload } from '@/utils/contract-payloads'
 import { useAuthStore } from '@/stores/auth'
 
 interface ILoginResult {
+  /** JWT 访问令牌 */
   token: string
+  /** 令牌类型，后端固定为 Bearer */
+  token_type?: string
+  /** 有效期（秒） */
+  expires_in?: number
+  /** 登录账号 */
+  username?: string
 }
 
 const route = useRoute()
@@ -86,16 +103,14 @@ const auth = useAuthStore()
 
 const activeTab = ref('password')
 const loading = ref(false)
-const countdown = ref(0)
-const passwordForm = ref({ email: '', password: '' })
+const passwordForm = ref({ account: '', password: '' })
 const smsForm = ref({ phone: '', code: '' })
 
 const demoAuthEnabled = DEMO_AUTH_ENABLED
 
-async function login(payload: Record<string, string>, redirectPath: string | undefined): Promise<void> {
+async function login(payload: ILoginPayload, redirectPath: string | undefined): Promise<void> {
   loading.value = true
   try {
-    // TODO(frontend→backend): 确认后端登录接口路径与响应字段（当前按看板统一响应体约定）
     const result = await post<ILoginResult>('/api/v1/auth/login', payload)
     if (result && result.token) {
       auth.setAuthToken(result.token)
@@ -109,38 +124,28 @@ async function login(payload: Record<string, string>, redirectPath: string | und
   }
 }
 
+/**
+ * 账号 + 密码登录（US-003）
+ *
+ * 请求体字段名必须与后端 `LoginRequest` 一致：`username` / `password`。
+ * 缺陷 D-004：此前下发 `email`，与后端契约漂移，真实登录必然 400 / 4001。
+ */
 async function onPasswordLogin(): Promise<void> {
-  if (!passwordForm.value.email || !passwordForm.value.password) {
+  const username = passwordForm.value.account.trim()
+  if (!username || !passwordForm.value.password) {
     ElMessage.warning('请输入邮箱与密码')
     return
   }
   const { redirect } = route.query
   await login(
-    { email: passwordForm.value.email, password: passwordForm.value.password },
+    buildLoginPayload(username, passwordForm.value.password),
     typeof redirect === 'string' ? redirect : undefined,
   )
 }
 
+/** 短信验证码登录（US-002）：后端尚未提供接口，暂不发起请求 */
 async function onSmsLogin(): Promise<void> {
-  if (!smsForm.value.phone || !smsForm.value.code) {
-    ElMessage.warning('请输入手机号与验证码')
-    return
-  }
-  const { redirect } = route.query
-  await login(
-    { phone: smsForm.value.phone, code: smsForm.value.code },
-    typeof redirect === 'string' ? redirect : undefined,
-  )
-}
-
-function startCountdown(): void {
-  countdown.value = 60
-  const timer = window.setInterval(() => {
-    countdown.value -= 1
-    if (countdown.value <= 0) {
-      window.clearInterval(timer)
-    }
-  }, 1000)
+  ElMessage.warning('短信验证码登录接口尚未由后端提供')
 }
 
 async function enterDemo(): Promise<void> {

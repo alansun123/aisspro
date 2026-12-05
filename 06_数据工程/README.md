@@ -110,6 +110,11 @@ NBS_API_KEY=...
 
 全库统一 WGS84；`geom` 为 PostGIS 生成列，半径查询用 `geography` + `ST_DWithin`（单位：米）。
 
+**中国境外坐标不做偏移，原样返回**：四个方向的转换函数
+（`wgs84_to_gcj02` / `gcj02_to_wgs84` / `gcj02_to_bd09` / `bd09_to_gcj02`）统一复用
+`out_of_china()` 判定，因此 `wgs84_to_bd09` 与 `bd09_to_wgs84` 在境内外行为一致且互为镜像。
+（缺陷 D-002 修复，回归用例见 `tests/test_coords.py`）
+
 ---
 
 ## Airflow

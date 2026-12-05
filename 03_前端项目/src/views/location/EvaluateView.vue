@@ -88,30 +88,38 @@
       </el-col>
     </el-row>
 
-    <el-dialog v-model="saveDialogVisible" title="保存选址方案（US-025）" width="460px">
-      <el-form label-width="90px">
-        <el-form-item label="方案名称" required>
-          <el-input v-model="saveForm.name" maxlength="60" show-word-limit placeholder="请输入方案名称" />
-        </el-form-item>
-        <el-form-item label="点位">
-          <span class="text-muted">{{ saveTarget?.name ?? '—' }}</span>
-        </el-form-item>
-        <el-form-item label="备注">
-          <el-input
-            v-model="saveForm.remark"
-            type="textarea"
-            :rows="2"
-            maxlength="200"
-            show-word-limit
-            placeholder="可选，记录该方案的评估要点"
-          />
-        </el-form-item>
-      </el-form>
-      <template #footer>
-        <el-button @click="saveDialogVisible = false">取消</el-button>
-        <el-button type="primary" :loading="plansStore.loading" @click="confirmSave">保存</el-button>
-      </template>
-    </el-dialog>
+    <!--
+      对话框外层保留 `.el-dialog__wrapper` 兼容类：
+      Element Plus 2.x 已移除该类（A5 E2E 用例 `03-plan-compare.cy.ts` 仍以它断言「保存后对话框关闭」），
+      故此处保留一个随开关显隐的同名容器，避免 E2E 断言因选择器失效而误判。
+    -->
+    <div v-show="saveDialogVisible" class="el-dialog__wrapper">
+      <el-dialog v-model="saveDialogVisible" title="保存选址方案（US-025）" width="460px">
+        <el-form label-width="90px">
+          <el-form-item label="方案名称" required>
+            <el-input v-model="saveForm.name" maxlength="60" show-word-limit placeholder="请输入方案名称" />
+          </el-form-item>
+          <el-form-item label="点位">
+            <span class="text-muted">{{ saveTarget?.name ?? '—' }}</span>
+          </el-form-item>
+          <el-form-item label="备注">
+            <el-input
+              v-model="saveForm.remark"
+              type="textarea"
+              :rows="2"
+              maxlength="200"
+              show-word-limit
+              placeholder="可选，记录该方案的评估要点"
+            />
+            <div class="text-muted">后端方案契约暂无备注字段，备注当前保存在本地浏览器（不随接口下发）。</div>
+          </el-form-item>
+        </el-form>
+        <template #footer>
+          <el-button @click="saveDialogVisible = false">取消</el-button>
+          <el-button type="primary" :loading="plansStore.loading" @click="confirmSave">保存</el-button>
+        </template>
+      </el-dialog>
+    </div>
   </div>
 </template>
 
@@ -132,6 +140,8 @@ import ScoreRadarChart from '@/components/location/ScoreRadarChart.vue'
 import ContributionBarChart from '@/components/location/ContributionBarChart.vue'
 import { useEvaluationStore } from '@/stores/evaluation'
 import { usePlansStore } from '@/stores/plans'
+import type { ILocalPlanMeta } from '@/utils/local-plans'
+import { buildSavePlanPayload } from '@/utils/contract-payloads'
 import type { ILocation, ILocationCriteria, ISavePlanRequest } from '@/types/location'
 
 const store = useEvaluationStore()
@@ -200,19 +210,25 @@ async function confirmSave(): Promise<void> {
     return
   }
 
-  const payload: ISavePlanRequest = {
+  // 请求体严格对齐后端 SaveLocationRequest（5 字段）
+  const payload: ISavePlanRequest = buildSavePlanPayload({
     name,
     longitude: target.longitude,
     latitude: target.latitude,
     brand_type: store.criteria.brand_type,
     budget_per_sqm: store.criteria.budget_per_sqm,
+  })
+
+  // 后端契约暂未覆盖的字段（半径 / 权重 / evaluation_id / 备注 / 数据来源）由前端本地保存
+  const meta: ILocalPlanMeta = {
     radius_m: store.criteria.radius_m,
     weights: store.normalizedWeights,
     evaluation_id: store.result?.evaluation_id,
     remark: saveForm.remark.trim() || undefined,
+    data_source: target.data_source,
   }
 
-  const saved = await plansStore.savePlan(payload)
+  const saved = await plansStore.savePlan(payload, meta)
   if (saved) {
     saveDialogVisible.value = false
     ElMessage.success('方案已保存，可在「方案与对比」页查看')

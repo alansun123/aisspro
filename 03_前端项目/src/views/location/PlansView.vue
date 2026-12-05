@@ -41,13 +41,13 @@
         <el-table-column prop="budget_per_sqm" label="预算(元/㎡)" width="120" align="center" />
         <el-table-column label="综合评分" width="120" align="center">
           <template #default="{ row }">
-            <span v-if="row.total_score !== undefined">{{ Number(row.total_score).toFixed(1) }}</span>
+            <span v-if="row.latest_score">{{ Number(row.latest_score.total_score).toFixed(1) }}</span>
             <span v-else class="text-muted">—</span>
           </template>
         </el-table-column>
         <el-table-column label="风险等级" width="100" align="center">
           <template #default="{ row }">
-            <el-tag v-if="row.risk_level" size="small" effect="plain">{{ row.risk_level }}</el-tag>
+            <el-tag v-if="row.latest_score" size="small" effect="plain">{{ row.latest_score.risk_level }}</el-tag>
             <span v-else class="text-muted">—</span>
           </template>
         </el-table-column>
@@ -56,6 +56,12 @@
             <el-tag v-if="row.data_source" size="small" effect="plain" type="info">
               {{ row.data_source === 'FIXTURE' ? '合成数据' : '真实数据' }}
             </el-tag>
+            <span v-else class="text-muted">—</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="备注" min-width="140" show-overflow-tooltip>
+          <template #default="{ row }">
+            <span v-if="row.remark">{{ row.remark }}</span>
             <span v-else class="text-muted">—</span>
           </template>
         </el-table-column>

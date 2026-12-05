@@ -21,10 +21,26 @@ import { clearToken, getToken } from './token'
 export const REQUEST_TIMEOUT = 15000
 
 /**
- * 演示模式开关：默认开启本地演示入口（仅前端行为，不调用后端鉴权接口），
- * 正式部署时在 `.env` 中设置 `VITE_DEMO_AUTH=false` 关闭。
+ * 演示模式开关（Chief 裁决 2026-12-05，见 `00_项目管理/03_协同看板.md` D-004 行）：
+ *
+ * | `VITE_DEMO_AUTH` | 本地开发（`vite dev`） | 生产构建 / CI |
+ * | ---------------- | ---------------------- | ------------- |
+ * | 未设置           | **true**（默认开启）   | false         |
+ * | `true`           | true                   | true          |
+ * | `false`          | **false**              | **false**     |
+ *
+ * 规则：**显式 `false` 优先级最高**，因此 CI 与生产 compose 只需显式置 `false` 即可关闭；
+ * 未设置时跟随构建模式（本地开发默认 true，生产构建默认 false）。
+ *
+ * 注意：演示模式用本地占位令牌绕过后端鉴权，会掩盖真实鉴权链路的问题
+ * （缺陷 D-004 即曾被演示模式掩盖）。**联调与验收环境必须显式置 `VITE_DEMO_AUTH=false`**。
  */
-export const DEMO_AUTH_ENABLED = import.meta.env.VITE_DEMO_AUTH !== 'false'
+const rawDemoAuth = import.meta.env.VITE_DEMO_AUTH
+export const DEMO_AUTH_ENABLED =
+  rawDemoAuth === 'false' ? false : rawDemoAuth === 'true' ? true : import.meta.env.DEV
+
+/** 登录接口路径（该接口返回 401 属于「账号密码错误」，不是会话失效） */
+const LOGIN_PATH = '/api/v1/auth/login'
 
 /** Axios 实例 */
 export const http: AxiosInstance = axios.create({
@@ -64,9 +80,11 @@ http.interceptors.response.use(
   (error: AxiosError) => {
     const status = error.response?.status
     const original = error.config as (AxiosRequestConfig & { handledOnce?: boolean }) | undefined
+    const isLoginRequest = typeof original?.url === 'string' && original.url.includes(LOGIN_PATH)
 
     // 401：清除本地令牌并跳转登录（同一请求只处理一次，避免并发重复跳转）
-    if (status === 401 && !original?.handledOnce) {
+    // 登录接口返回 401 表示「账号或密码错误」，不是会话失效，不做跳转处理
+    if (status === 401 && !isLoginRequest && !original?.handledOnce) {
       if (original) original.handledOnce = true
       clearToken()
       ElMessage.warning('登录状态已失效，请重新登录')
@@ -126,7 +144,8 @@ async function execute<TData>(config: AxiosRequestConfig, guard?: (value: unknow
     return unwrapApiEnvelope(body) as TData
   } catch (error) {
     const apiError = normalizeError(error)
-    if (isUnauthorizedCode(apiError.code)) {
+    const isLoginRequest = typeof config.url === 'string' && config.url.includes(LOGIN_PATH)
+    if (isUnauthorizedCode(apiError.code) && !isLoginRequest) {
       clearToken()
       triggerLoginRedirect(currentPath())
     }

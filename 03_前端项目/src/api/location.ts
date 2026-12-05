@@ -31,6 +31,9 @@ export const locationApi = {
   /**
    * 保存选址方案（US-025）
    * POST /api/v1/locations
+   *
+   * 请求体严格对齐后端 `SaveLocationRequest`（5 字段）；
+   * 响应为后端 `LocationDetailResponse`（评分嵌套在 `latest_score`）。
    */
   async savePlan(payload: ISavePlanRequest): Promise<ISavedPlan> {
     return post<ISavedPlan>(`${API_PREFIX}/locations`, payload, undefined, isISavedPlan)
@@ -39,6 +42,10 @@ export const locationApi = {
   /**
    * 方案列表（US-025）
    * GET /api/v1/locations
+   *
+   * TODO(frontend→backend)：后端 `LocationController` 当前只实现了
+   * `POST /evaluate`、`POST /`、`GET /{id}`，**尚未提供列表接口**，
+   * 该调用会返回 404；待 @Backend 补齐后即可自动生效，前端无需改动。
    */
   async listPlans(query: IPlanQuery = {}): Promise<ISavedPlan[]> {
     return get<ISavedPlan[]>(
@@ -59,6 +66,8 @@ export const locationApi = {
   /**
    * 取消收藏 / 逻辑删除方案
    * DELETE /api/v1/locations/{id}
+   *
+   * TODO(frontend→backend)：后端当前未提供删除接口，该调用会返回 404/405。
    */
   async deletePlan(id: number): Promise<void> {
     await del<unknown>(`${API_PREFIX}/locations/${id}`)

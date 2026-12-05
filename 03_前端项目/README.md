@@ -46,22 +46,24 @@
 
 ### 2.3 请求层
 
-| 路径                        | 说明                                                           |
-| --------------------------- | -------------------------------------------------------------- |
-| `src/utils/request.ts`      | Axios 实例：解包统一响应体、注入 JWT、401 跳登录、统一错误提示 |
-| `src/utils/api-envelope.ts` | 纯函数：响应体解包 / 错误码判定（可单测）                      |
-| `src/utils/token.ts`        | JWT 读写（localStorage），不落任何其他凭据                     |
-| `src/api/location.ts`       | 选址评估 / 方案保存 / 列表 / 详情 / 删除 的类型化封装          |
+| 路径                             | 说明                                                                 |
+| -------------------------------- | -------------------------------------------------------------------- |
+| `src/utils/request.ts`           | Axios 实例：解包统一响应体、注入 JWT、401 跳登录、统一错误提示       |
+| `src/utils/api-envelope.ts`      | 纯函数：响应体解包 / 错误码判定（可单测）                            |
+| `src/utils/token.ts`             | JWT 读写（localStorage），不落任何其他凭据                           |
+| `src/utils/contract-payloads.ts` | 纯函数：登录 / 保存方案的请求体构造，锁定契约字段名（防 D-004 漂移） |
+| `src/api/location.ts`            | 选址评估 / 方案保存 / 列表 / 详情 / 删除 的类型化封装                |
 
 ### 2.4 状态与路由
 
-| 路径                            | 说明                                       |
-| ------------------------------- | ------------------------------------------ |
-| `src/stores/auth.ts`            | 登录态与 JWT（Pinia）                      |
-| `src/stores/evaluation.ts`      | 评估表单状态、权重归一化、评估结果、错误态 |
-| `src/stores/plans.ts`           | 已保存方案列表、对比选择（US-025）         |
-| `src/router/index.ts`           | 路由 + 守卫（JWT / 401 跳转登录）          |
-| `src/layouts/DefaultLayout.vue` | 主框架（导航 / 页头 / 响应式）             |
+| 路径                            | 说明                                                       |
+| ------------------------------- | ---------------------------------------------------------- |
+| `src/stores/auth.ts`            | 登录态与 JWT（Pinia）                                      |
+| `src/stores/evaluation.ts`      | 评估表单状态、权重归一化、评估结果、错误态                 |
+| `src/stores/plans.ts`           | 已保存方案列表、对比选择（US-025）                         |
+| `src/utils/local-plans.ts`      | 后端契约未覆盖字段（半径 / 权重 / 备注等）的本地补全与存储 |
+| `src/router/index.ts`           | 路由 + 守卫（JWT / 401 跳转登录）                          |
+| `src/layouts/DefaultLayout.vue` | 主框架（导航 / 页头 / 响应式）                             |
 
 ### 2.5 页面与组件
 
@@ -82,22 +84,27 @@
 
 ### 2.6 单元测试
 
-| 路径                                       | 覆盖点                                       |
-| ------------------------------------------ | -------------------------------------------- |
-| `src/utils/__tests__/weights.spec.ts`      | 权重归一化（总和恒为 1.0 / 全零兜底 / 精度） |
-| `src/utils/__tests__/validation.spec.ts`   | 表单校验（经纬度 / 半径 / 预算 / 权重）      |
-| `src/utils/__tests__/guards.spec.ts`       | 类型守卫（契约字段判定与收窄）               |
-| `src/utils/__tests__/api-envelope.spec.ts` | 统一响应体解包与错误码处理                   |
+| 路径                                            | 覆盖点                                                       |
+| ----------------------------------------------- | ------------------------------------------------------------ |
+| `src/utils/__tests__/weights.spec.ts`           | 权重归一化（总和恒为 1.0 / 全零兜底 / 精度）                 |
+| `src/utils/__tests__/validation.spec.ts`        | 表单校验（经纬度 / 半径 / 预算 / 权重）                      |
+| `src/utils/__tests__/guards.spec.ts`            | 类型守卫（契约字段判定与收窄）                               |
+| `src/utils/__tests__/api-envelope.spec.ts`      | 统一响应体解包与错误码处理                                   |
+| `src/utils/__tests__/contract-payloads.spec.ts` | 请求体字段名回归（登录 `username` / 保存方案 5 字段，D-004） |
+| `src/utils/__tests__/dimension-order.spec.ts`   | 维度渲染顺序回归（D-005，锁定冻结契约维度序）                |
 
 ## 三、页面清单
 
-| 路由                                              | 页面           | 状态     | 说明                                                   |
-| ------------------------------------------------- | -------------- | -------- | ------------------------------------------------------ |
-| `/`                                               | 首页工作台     | 可用     | 切片入口、数据来源声明、快速跳转                       |
-| `/login`                                          | 登录           | 可用     | 表单已就绪，接口 `/api/v1/auth/login` 等 @Backend 联调 |
-| `/location/evaluate`                              | 选址评估       | 本切片   | 表单 → 评估 → 地图标注 → 维度图 → 保存方案             |
-| `/location/plans`                                 | 方案列表与对比 | 本切片   | 保存方案列表、2–5 个方案评分对比、取消收藏             |
-| 其他（数据看板 / 竞品分析 / 报告中心 / 管理后台） | —              | 本迭代外 | 对应 US-030+ / US-040+ / US-050+ / US-060+             |
+| 路由                                              | 页面           | 状态                  | 说明                                                                                                                                  |
+| ------------------------------------------------- | -------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `/`                                               | 首页工作台     | 可用                  | 切片入口、数据来源声明、快速跳转                                                                                                      |
+| `/login`                                          | 登录           | 可用（待联调）        | 请求体按 `username` 下发（D-004 已修），等 @Backend 联调                                                                              |
+| `/location/evaluate`                              | 选址评估       | 本切片                | 表单 → 评估 → 地图标注 → 维度图 → 保存方案                                                                                            |
+| `/location/plans`                                 | 方案列表与对比 | **前端就绪·后端缺口** | 列表 / 取消收藏依赖 `GET /api/v1/locations` 与 `DELETE /api/v1/locations/{id}`，后端未实现，**不标记通过**（Chief 裁决 · 2026-12-05） |
+| 其他（数据看板 / 竞品分析 / 报告中心 / 管理后台） | —              | 本迭代外              | 对应 US-030+ / US-040+ / US-050+ / US-060+                                                                                            |
+
+> **「方案列表 / 取消收藏」不计为已通过**：后端 `LocationController` 当前只有 `POST /evaluate`、`POST /`、`GET /{id}`，
+> 列表与删除端点由 @Backend 补齐后前端代码无需改动即可生效（见第六节第 3、5 条）。
 
 ## 四、启动与构建命令
 
@@ -126,13 +133,13 @@ pnpm format
 
 ### 环境变量说明（`.env.local`）
 
-| 变量                | 用途                                       | 缺省行为                                          |
-| ------------------- | ------------------------------------------ | ------------------------------------------------- |
-| `VITE_API_BASE_URL` | 前端调用后端的基地址                       | 空串 → 走 Vite 代理（开发）/ 同源（生产）         |
-| `VITE_API_TARGET`   | Vite `/api` 代理的后端目标                 | `http://localhost:8080`                           |
-| `VITE_MAPBOX_TOKEN` | Mapbox GL JS 访问令牌                      | **留空 → 地图降级为占位示意图并给出明确提示**     |
-| `VITE_AMAP_KEY`     | 高德 JS API Key（Mapbox 缺失时的二级降级） | 留空 → 使用占位示意图                             |
-| `VITE_DEMO_AUTH`    | 本地演示模式开关                           | `false`；置 `true` 可用本地演示令牌进入受保护页面 |
+| 变量                | 用途                                               | 缺省行为                                                                                                            |
+| ------------------- | -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `VITE_API_BASE_URL` | 前端调用后端的基地址                               | 空串 → 走 Vite 代理（开发）/ 同源（生产）                                                                           |
+| `VITE_API_TARGET`   | Vite `/api` 代理的后端目标                         | `http://localhost:8080`                                                                                             |
+| `VITE_MAPBOX_TOKEN` | Mapbox GL JS 访问令牌                              | **留空 → 地图降级为占位示意图并给出明确提示**                                                                       |
+| `VITE_AMAP_KEY`     | 高德 JS API Key（Mapbox 缺失时的二级降级）         | 留空 → 使用占位示意图                                                                                               |
+| `VITE_DEMO_AUTH`    | 本地演示模式开关（登录页「进入本地演示模式」入口） | **本地开发默认 `true`**（`.env.example` 模板值）；**CI 与生产 compose 必须显式置 `false`**（Chief 裁决 2026-12-05） |
 
 > 仓库根目录 `.env.example` 由 Chief 维护；本目录 `.env.example` 仅列前端所需变量，**不包含任何真实密钥**。
 > 令牌 / 密钥的获取与暴露属于「四·二」第 ③ 类，需 Chief 转产品负责人，本 Agent 不自行申领。
@@ -147,17 +154,27 @@ pnpm format
      前端在候选列表中对 `FIXTURE` 数据打「合成数据」标签，**两者不可混淆**。
 4. 甲方真实业务数据（品牌历史门店 / 成交 / 租金）**尚未提供**（看板 D4），因此本迭代所有分数仅来自合成数据，**不代表真实经营结论**。
 
-## 六、待 @Backend 联调清单（前端已按契约实现，等待确认）
+## 六、待 @Backend 联调清单（前端已按契约实现）
 
-| #   | 事项                                 | 前端期望                                                                                                                                                                               |
-| --- | ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | `POST /api/v1/locations/evaluate`    | 响应 `data` 严格符合 `IEvaluateResponse`                                                                                                                                               |
-| 2   | `POST /api/v1/locations`（保存方案） | 请求体含 `name / longitude / latitude / brand_type / budget_per_sqm`，`radius_m / weights / evaluation_id` 为**可选扩展字段，请确认是否接受**（`locations` 表冻结 9 字段中不含这三项） |
-| 3   | `GET /api/v1/locations`（方案列表）  | `data` 为 `ISavedPlan[]`，`pagination` 按统一响应体返回；**请确认列表是否内嵌 `total_score / dimensions`**                                                                             |
-| 4   | `GET /api/v1/locations/{id}`         | 返回单个 `ISavedPlan`                                                                                                                                                                  |
-| 5   | `DELETE /api/v1/locations/{id}`      | 逻辑删除（`is_deleted`），返回统一响应体                                                                                                                                               |
-| 6   | `POST /api/v1/auth/login`            | 返回 JWT；前端以 `Authorization: Bearer <token>` 注入                                                                                                                                  |
-| 7   | 401 语义                             | 后端返回 401 时前端清除本地令牌并跳转 `/login?redirect=...`                                                                                                                            |
+> Chief 已于 2026-12-05 裁决下列 6 项中的 2 / 3 / 6 / 7，前端**已按裁决实现**，不再等待确认；
+> 1 / 4 / 5 仍需 @Backend 联调或补齐端点。
+
+| #   | 事项                                 | 前端实现（与裁决一致）                                                                                                                                                                                                       |
+| --- | ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | `POST /api/v1/locations/evaluate`    | 响应 `data` 严格符合 `IEvaluateResponse`                                                                                                                                                                                     |
+| 2   | `POST /api/v1/locations`（保存方案） | **已按裁决**：请求体**只含** `name / longitude / latitude / brand_type / budget_per_sqm` 5 字段；`radius_m / weights / evaluation_id` **不下发**（`locations` 表冻结 9 字段不含这三项，评估上下文由 `location_scores` 承载） |
+| 3   | `GET /api/v1/locations`（方案列表）  | **已按裁决**：列表元素评分内嵌在 `latest_score`（`total_score` / `dimensions` / `model_version` / `risk_level`），与 `GET /{id}` 一致；前端类型 `ISavedPlan.latest_score`。**端点后端尚未实现，暂不标记通过**                |
+| 4   | `GET /api/v1/locations/{id}`         | 返回单个 `ISavedPlan`（评分同样嵌套在 `latest_score`）                                                                                                                                                                       |
+| 5   | `DELETE /api/v1/locations/{id}`      | 逻辑删除（`is_deleted`），返回统一响应体；**端点后端尚未实现，暂不标记通过**                                                                                                                                                 |
+| 6   | `POST /api/v1/auth/login`            | **已按裁决**：请求体为 `{ username, password }`（D-004 修复，见 `utils/contract-payloads.ts`）；响应 `data.token` 为 JWT，前端以 `Authorization: Bearer <token>` 注入                                                        |
+| 7   | 401 语义                             | **已按裁决**：HTTP 401 或业务码 `ErrorCode.UNAUTHORIZED(3001)` → 清除本地令牌 → 跳转 `/login?redirect=<原路径>`；登录接口自身的 401 视为「账号密码错误」，不触发跳转                                                         |
+
+### 请求体字段纪律（防漂移）
+
+1. 登录与保存方案的请求体**必须**由 `src/utils/contract-payloads.ts` 的纯函数构造，
+   字段名由 `src/utils/__tests__/contract-payloads.spec.ts` 锁定；
+2. 页面与组件**不得**直接拼接后端请求体对象；
+3. 后端契约新增字段时，先改契约 → 再改纯函数 → 再改单测，三步同步，禁止只改页面。
 
 ## 七、关键实现约定
 
@@ -171,6 +188,18 @@ pnpm format
    广播给 Pinia store，保证 401 清除令牌后路由守卫立即回到未登录态并跳转 `/login?redirect=...`。
 4. **统一响应体解包**：`src/utils/api-envelope.ts` 为纯函数（无第三方依赖，可单测），
    `src/utils/request.ts` 只做「注入 JWT / 401 跳登录 / 统一错误提示」，两者职责分离。
+5. **维度渲染顺序以 `DIMENSION_CODES` 为唯一来源**（D-005 修复）：
+   冻结契约顺序为 `traffic` 人流量 / `population` 客群匹配度 / `rent` 租金性价比 /
+   `competition` 竞争环境 / `visibility` 可视性与可达性（看板「评分维度（5 项）」，
+   与 A3 `features.py` 的 `DIMENSIONS` 注册表一致）。
+   雷达图轴序、贡献度柱序、权重滑块序、方案对比雷达轴序**全部由该常量派生**，
+   组件内不得硬编码维度 code；`src/utils/__tests__/dimension-order.spec.ts` 锁定该顺序。
+6. **方案评分一律从 `latest_score` 读**：`total_score` / `dimensions` / `risk_level` 挂在
+   `location_scores`（后端 `latest_score` 字段）下，前端不从 `locations` 顶层读取评分，
+   列表页与对比图统一走 `plan.latest_score?.…`。
+7. **契约未覆盖字段本地保存**：`radius_m / weights / evaluation_id / remark / data_source`
+   不随保存请求下发，改由 `src/utils/local-plans.ts` 存入 localStorage（本机回顾用）；
+   后端契约一旦开放这些字段，应改为以服务端返回为准并下线该文件。
 
 ### 与 `02_开发规范.md` 的有意偏差（需 Chief 确认）
 
@@ -186,14 +215,18 @@ pnpm format
 | --- | --------------------------------- | ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
 | 1   | `pnpm install`                    | 干净 `node_modules` + `--frozen-lockfile`                                           | 通过，55s                                                                            |
 | 2   | `pnpm build`                      | `vue-tsc --noEmit && vite build`                                                    | 通过，2286 modules，3.99s                                                            |
-| 3   | `pnpm test`                       | Vitest（jsdom）                                                                     | 4 个文件 / **43 个用例全部通过**                                                     |
+| 3   | `pnpm test`                       | Vitest（jsdom）                                                                     | 6 个文件 / **60 个用例全部通过**（D-004 / D-005 回归已含）                           |
 | 4   | `pnpm lint`                       | ESLint（Vue3 + Airbnb TS + Prettier）                                               | 0 error                                                                              |
+| 4-1 | `pnpm format:check`               | Prettier                                                                            | 全部文件通过 Prettier 检查                                                           |
 | 5   | 地图无 token 不白屏               | 浏览器实测，未配置 `VITE_MAPBOX_TOKEN` / `VITE_AMAP_KEY`                            | 渲染占位示意图 + 橙色告警「未配置 VITE_MAPBOX_TOKEN…」                               |
 | 6   | 表单可提交                        | 点击「开始评估」，观察网络                                                          | 实际发出 `POST /api/v1/locations/evaluate`（未 mock）                                |
 | 7   | 后端未就绪的表现                  | 停止后端后提交                                                                      | 页面顶部提示「请求失败（HTTP 500）」，候选列表保持为空                               |
 | 8   | 评估结果渲染                      | 用**临时本地校验桩**（`/tmp` 一次性脚本，不入库、不含在交付物中）按冻结契约返回数据 | 地图 3 个评分色阶标注 + 候选表（评分/等级/风险/数据来源）+ 雷达图 + 贡献度图全部渲染 |
 | 9   | 保存方案与对比（US-025 / US-024） | 保存 2 个方案后在「方案与对比」页勾选                                               | `POST /api/v1/locations` 200；柱状对比图 + 维度雷达图渲染                            |
 | 10  | 401 跳登录                        | 临时返回 401 的校验桩                                                               | 清令牌并跳转 `/login?redirect=/location/plans`                                       |
+| 11  | 登录请求体字段名（D-004）         | 单测 `contract-payloads.spec.ts` + 页面实测拦截                                     | 请求体为 `{username, password}`，**不含 `email`**                                    |
+| 12  | 保存方案请求体字段（D-004 联动）  | 单测 `contract-payloads.spec.ts`                                                    | 只含 5 个契约字段，**不含 `radius_m / weights / evaluation_id / remark`**            |
+| 13  | 维度渲染顺序（D-005）             | 单测 `dimension-order.spec.ts`                                                      | `DIMENSION_CODES` 与冻结契约一致；4 个渲染组件均从该常量派生，无硬编码维度           |
 
 > 第 8–10 项使用的校验桩是**一次性本地验证脚本**，位于 `/tmp`、验证后已删除，
 > **不属于交付物、未写入仓库**，前端代码中不含任何 mock 逻辑。
@@ -206,3 +239,25 @@ pnpm format
   `@media (max-width: 767px)`）；**受浏览器面板宽度限制，<768px 的实机视觉效果尚未实测**，
   需 QA 在真机或窄视口下复核。
 - 未接 Mapbox / 高德令牌 → Mapbox 与高德两条渲染分支仅完成代码实现，未做真实地图渲染实测。
+- 后端 `GET /api/v1/locations`（列表）与 `DELETE /api/v1/locations/{id}`（取消收藏）尚未实现 →
+  「方案与对比」页的列表与删除当前会报错，**该项不标记为通过**；端点就绪后前端无需改动即可生效。
+
+## 十、缺陷与契约裁决落地记录（2026-12-05 · Chief 裁决）
+
+| 裁决                     | 前端落地                                                                                                                                                     | 状态                  |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------- |
+| **D-004** 登录字段名     | 登录请求体改为 `{username, password}`，构造收敛到 `utils/contract-payloads.ts`，由单测锁定字段名；不再下发 `email`                                           | 已修，附回归用例      |
+| **D-005** 维度渲染顺序   | `DIMENSION_CODES` 调整为冻结契约序（`traffic / population / rent / competition / visibility`）；4 个渲染组件统一由该常量派生；新增 `dimension-order.spec.ts` | 已修，附回归用例      |
+| 裁决 六·1 保存方案请求体 | 只下发 `name / longitude / latitude / brand_type / budget_per_sqm` 5 字段；`radius_m / weights / evaluation_id` 改为前端本地补全（`utils/local-plans.ts`）   | 已落地                |
+| 裁决 六·2 列表内嵌评分   | 列表 / 详情统一读 `latest_score.total_score` / `latest_score.dimensions`；守卫 `isISavedPlan` 同步校验嵌套评分结构                                           | 已落地                |
+| 裁决 六·3 登录与 401     | 登录路径 `POST /api/v1/auth/login`；401 或业务码 3001 → 清令牌 → `/login?redirect=<原路径>`；登录接口自身 401 不跳转                                         | 已落地                |
+| 裁决 七 端点缺口         | 列表 / 取消收藏在 README、页面状态与代码注释中均标注「后端未实现，不标记通过」                                                                               | 已标注，等待 @Backend |
+| 裁决 十一 规范偏差       | ESLint 组合、关闭 `no-void`、表单 `novalidate` 三处偏差**获 Chief 批准**，见本文件「与 `02_开发规范.md` 的有意偏差」                                         | 已批准                |
+
+### 联调顺序建议（给 @QA 与 @Backend）
+
+1. @Backend 补齐 `GET /api/v1/locations`（分页复用 `PageResult`，元素内嵌 `latestScore`）与
+   `DELETE /api/v1/locations/{id}`（软删 / 硬删按 `is_deleted` 语义自定并写入其 README）；
+2. @QA 用真实后端补跑 `01-login.cy.ts`（D-004 回归，断言请求体含 `username`）、
+   `02-evaluate-flow.cy.ts`、`03-plan-compare.cy.ts`；
+3. @QA 补一条维度顺序断言（前端已提供 `dimension-order.spec.ts` 与冻结顺序常量，可直接对齐）。

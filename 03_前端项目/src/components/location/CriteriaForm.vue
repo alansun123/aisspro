@@ -23,8 +23,6 @@
           :model-value="modelValue.longitude"
           :precision="6"
           :step="0.0001"
-          :min="-180"
-          :max="180"
           controls-position="right"
           placeholder="经度"
           @update:model-value="(value: number | undefined) => patch({ longitude: value ?? modelValue.longitude })"
@@ -34,8 +32,6 @@
           :model-value="modelValue.latitude"
           :precision="6"
           :step="0.0001"
-          :min="-90"
-          :max="90"
           controls-position="right"
           placeholder="纬度"
           @update:model-value="(value: number | undefined) => patch({ latitude: value ?? modelValue.latitude })"
@@ -63,14 +59,14 @@
       <el-input-number
         class="criteria-form__control"
         :model-value="modelValue.budget_per_sqm"
-        :min="1"
-        :max="100000"
         :step="50"
         controls-position="right"
+        placeholder="每㎡预算"
         @update:model-value="
           (value: number | undefined) => patch({ budget_per_sqm: value ?? modelValue.budget_per_sqm })
         "
       />
+      <div class="text-muted">取值范围 1 ~ 100000 元/㎡，越界时由表单校验提示。</div>
     </el-form-item>
 
     <el-form-item label="评分维度权重" prop="weights">
