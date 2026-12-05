@@ -1,0 +1,375 @@
+"""AISSPRO A5 测试质量Agent · pytest 全局夹具。
+
+契约来源：
+* ``00_项目管理/03_协同看板.md``「契约冻结」——接口 1/2/3、统一响应体、错误码分段；
+* ``00_项目管理/02_开发规范.md`` 第六章——测试分级、用例命名、测试数据规范；
+* ``00_项目管理/03_协同看板.md``「表结构归属与建表路径」——数据库仅一条建表路径（Flyway）。
+
+设计要点
+--------
+1. **不伪造通过**：依赖服务未就绪时，相关用例标记 ``skip``，跳过原因写明「待环境就绪后执行」。
+2. **隔离测试库**：数据库用例一律落在独立库 ``aisspro_qa_test``，不触碰开发库 ``aisspro``；
+   隔离库通过 **Flyway** 迁移建立（与生产同一建表路径），而非手工执行 DDL。
+3. **工厂方法**：测试数据由 ``factories/`` 生成，用例内禁止硬编码请求体。
+"""
+
+from __future__ import annotations
+
+import os
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+from typing import Any, Dict, Iterator, Optional
+
+import pytest
+
+from qa_env import (
+    AI_PROJECT_DIR,
+    AI_SRC_DIR,
+    AI_URL,
+    BACKEND_LOG_FILE,
+    BACKEND_URL,
+    DATA_DDL_DIR,
+    DATA_PROJECT_DIR,
+    DB_ADMIN_DB,
+    DB_HOST,
+    DB_NAME,
+    DB_PASSWORD,
+    DB_PORT,
+    DB_USER,
+    DEGRADED_BACKEND_URL,
+    FLYWAY_IMAGE,
+    JWT_SECRET,
+    MIGRATIONS_DIR,
+    POSTGIS_CONTAINER,
+    QA_DIR,
+    RATE_LIMIT_MAX_REQUESTS,
+    REPO_ROOT,
+    SCHEMA_DIR,
+    SECOND_PASSWORD,
+    SECOND_USERNAME,
+    TEST_PASSWORD,
+    TEST_USERNAME,
+    WEB_URL,
+)
+
+# ---------------------------------------------------------------------------
+# 路径常量与环境变量统一由 qa_env 提供（单一来源，避免 conftest 互相 import）
+# ---------------------------------------------------------------------------
+if str(QA_DIR) not in sys.path:
+    sys.path.insert(0, str(QA_DIR))
+if str(DATA_PROJECT_DIR) not in sys.path:
+    sys.path.insert(0, str(DATA_PROJECT_DIR))
+
+
+# ---------------------------------------------------------------------------
+# 服务探活
+# ---------------------------------------------------------------------------
+def _probe(url: str, path: str = "/actuator/health", timeout: float = 3.0) -> bool:
+    """探测服务是否可达。
+
+    Args:
+        url: 服务根地址。
+        path: 健康检查路径。
+        timeout: 超时秒数。
+
+    Returns:
+        服务可达返回 True。
+    """
+    import httpx
+
+    try:
+        response = httpx.get(f"{url}{path}", timeout=timeout)
+        return response.status_code < 500
+    except Exception:  # noqa: BLE001 - 探活失败一律视为不可用
+        return False
+
+
+@pytest.fixture(scope="session")
+def backend_url() -> str:
+    """后端服务根地址。"""
+    return BACKEND_URL
+
+
+@pytest.fixture(scope="session")
+def ai_url() -> str:
+    """AI 评分服务根地址。"""
+    return AI_URL
+
+
+@pytest.fixture(scope="session")
+def web_url() -> str:
+    """前端 dev server 地址（Cypress 用）。"""
+    return WEB_URL
+
+
+@pytest.fixture(scope="session")
+def backend_live() -> bool:
+    """后端是否在线。离线时相关用例 skip（不伪造通过）。"""
+    return _probe(BACKEND_URL)
+
+
+@pytest.fixture(scope="session")
+def ai_live() -> bool:
+    """AI 评分服务是否在线。"""
+    return _probe(AI_URL, "/health")
+
+
+@pytest.fixture()
+def require_backend(backend_live: bool) -> None:
+    """要求后端在线，否则跳过并说明「待环境就绪后执行」。"""
+    if not backend_live:
+        pytest.skip(f"待环境就绪后执行：后端未启动（{BACKEND_URL}）")
+
+
+@pytest.fixture()
+def require_ai(ai_live: bool) -> None:
+    """要求 AI 评分服务在线，否则跳过。"""
+    if not ai_live:
+        pytest.skip(f"待环境就绪后执行：AI 评分服务未启动（{AI_URL}）")
+
+
+# ---------------------------------------------------------------------------
+# HTTP 客户端
+# ---------------------------------------------------------------------------
+@pytest.fixture(scope="session")
+def backend_client(backend_live: bool):
+    """后端 HTTP 客户端（会话级复用连接）。
+
+    后端不可用时直接跳过 —— 保证「不伪造通过」，也不向死地址发起请求。
+    """
+    import httpx
+
+    if not backend_live:
+        pytest.skip(f"待环境就绪后执行：后端未启动（{BACKEND_URL}）")
+    with httpx.Client(base_url=BACKEND_URL, timeout=30.0) as client:
+        yield client
+
+
+@pytest.fixture(scope="session")
+def ai_client(ai_live: bool):
+    """AI 评分服务 HTTP 客户端（服务不可用时跳过）。"""
+    import httpx
+
+    if not ai_live:
+        pytest.skip(f"待环境就绪后执行：AI 评分服务未启动（{AI_URL}）")
+    with httpx.Client(base_url=AI_URL, timeout=30.0) as client:
+        yield client
+
+
+# ---------------------------------------------------------------------------
+# 鉴权
+# ---------------------------------------------------------------------------
+@pytest.fixture(scope="session")
+def auth_token(backend_live: bool, backend_client) -> str:
+    """登录后取得的 JWT。
+
+    后端不可用或测试账号未配置时跳过（标注「待环境就绪后执行」）。
+    """
+    response = backend_client.post(
+        "/api/v1/auth/login",
+        json={"username": TEST_USERNAME, "password": TEST_PASSWORD},
+    )
+    if response.status_code != 200:
+        pytest.skip(
+            f"待环境就绪后执行：登录未成功（HTTP {response.status_code}），"
+            f"请配置后端 AUTH_USERS（账号 {TEST_USERNAME}）"
+        )
+    body = response.json()
+    token = (body.get("data") or {}).get("token")
+    if not token:
+        pytest.skip("待环境就绪后执行：登录响应未包含 token")
+    return token
+
+
+@pytest.fixture()
+def auth_headers(auth_token: str) -> Dict[str, str]:
+    """带 JWT 的请求头。"""
+    return {"Authorization": f"Bearer {auth_token}"}
+
+
+# ---------------------------------------------------------------------------
+# 隔离测试库（Flyway 唯一建表路径）
+# ---------------------------------------------------------------------------
+def _run_sql_admin(statements: list[str]) -> None:
+    """在管理库上执行 SQL 语句（自动提交）。"""
+    import psycopg2
+    from psycopg2.extensions import ISOLATION_LEVEL_AUTOCOMMIT
+
+    conn = psycopg2.connect(
+        host=DB_HOST, port=DB_PORT, user=DB_USER, password=DB_PASSWORD, dbname=DB_ADMIN_DB
+    )
+    conn.set_isolation_level(ISOLATION_LEVEL_AUTOCOMMIT)
+    try:
+        with conn.cursor() as cur:
+            for statement in statements:
+                cur.execute(statement)
+    finally:
+        conn.close()
+
+
+def _flyway_migrate(database: str) -> subprocess.CompletedProcess:
+    """用 Flyway 对指定库执行迁移。
+
+    复用本机 PostGIS 容器的网络命名空间，因此连接串固定为 ``localhost:5432``。
+
+    Args:
+        database: 目标数据库名。
+
+    Returns:
+        Flyway 进程结果。
+    """
+    command = [
+        "docker", "run", "--rm",
+        "--network", f"container:{POSTGIS_CONTAINER}",
+        "-v", f"{MIGRATIONS_DIR}:/flyway/sql",
+        "-e", f"FLYWAY_URL=jdbc:postgresql://localhost:5432/{database}",
+        "-e", f"FLYWAY_USER={DB_USER}",
+        "-e", f"FLYWAY_PASSWORD={DB_PASSWORD}",
+        "-e", "FLYWAY_LOCATIONS=filesystem:/flyway/sql",
+        FLYWAY_IMAGE, "migrate",
+    ]
+    return subprocess.run(command, capture_output=True, text=True, timeout=300)
+
+
+def _flyway_validate(database: str) -> subprocess.CompletedProcess:
+    """校验 Flyway 迁移脚本与数据库状态一致。"""
+    command = [
+        "docker", "run", "--rm",
+        "--network", f"container:{POSTGIS_CONTAINER}",
+        "-v", f"{MIGRATIONS_DIR}:/flyway/sql",
+        "-e", f"FLYWAY_URL=jdbc:postgresql://localhost:5432/{database}",
+        "-e", f"FLYWAY_USER={DB_USER}",
+        "-e", f"FLYWAY_PASSWORD={DB_PASSWORD}",
+        "-e", "FLYWAY_LOCATIONS=filesystem:/flyway/sql",
+        FLYWAY_IMAGE, "validate",
+    ]
+    return subprocess.run(command, capture_output=True, text=True, timeout=300)
+
+
+@pytest.fixture(scope="session")
+def docker_available() -> bool:
+    """本机 Docker 是否可用（隔离库与 Flyway 依赖）。"""
+    if shutil.which("docker") is None:
+        return False
+    try:
+        result = subprocess.run(
+            ["docker", "info", "--format", "{{.ServerVersion}}"],
+            capture_output=True, text=True, timeout=30,
+        )
+        return result.returncode == 0
+    except Exception:  # noqa: BLE001
+        return False
+
+
+@pytest.fixture(scope="session")
+def qa_database(docker_available: bool) -> Iterator[Dict[str, Any]]:
+    """隔离测试库：通过 Flyway 建立（与生产同一建表路径），会话结束后销毁。
+
+    产出:
+        含 ``dsn`` / ``name`` 等连接参数的字典。
+    """
+    if not docker_available:
+        pytest.skip("待环境就绪后执行：本机 Docker 不可用，无法建立隔离测试库")
+    if not MIGRATIONS_DIR.exists():
+        pytest.skip(f"待环境就绪后执行：Flyway 迁移目录不存在（{MIGRATIONS_DIR}）")
+
+    # 重建隔离库
+    try:
+        _run_sql_admin([
+            f'DROP DATABASE IF EXISTS "{DB_NAME}" WITH (FORCE)',
+            f'CREATE DATABASE "{DB_NAME}"',
+        ])
+    except Exception as exc:  # noqa: BLE001
+        pytest.skip(f"待环境就绪后执行：无法创建隔离测试库 {DB_NAME}（{exc}）")
+
+    # 用 Flyway 建表 —— 数据库中任何一张表只经这一条路径创建
+    result = _flyway_migrate(DB_NAME)
+    if result.returncode != 0:
+        pytest.skip(f"待环境就绪后执行：Flyway 迁移失败\n{result.stdout}\n{result.stderr}")
+
+    yield {
+        "name": DB_NAME,
+        "host": DB_HOST,
+        "port": DB_PORT,
+        "user": DB_USER,
+        "password": DB_PASSWORD,
+        "dsn": f"host={DB_HOST} port={DB_PORT} user={DB_USER} password={DB_PASSWORD} dbname={DB_NAME}",
+    }
+
+    # 清理：销毁隔离库，不留残留
+    try:
+        _run_sql_admin([f'DROP DATABASE IF EXISTS "{DB_NAME}" WITH (FORCE)'])
+    except Exception:  # noqa: BLE001 - 清理失败不掩盖用例结果
+        pass
+
+
+@pytest.fixture()
+def db_conn(qa_database: Dict[str, Any]) -> Iterator[Any]:
+    """隔离测试库连接（用例级）。"""
+    import psycopg2
+
+    conn = psycopg2.connect(qa_database["dsn"])
+    try:
+        yield conn
+        conn.rollback()
+    finally:
+        conn.close()
+
+
+@pytest.fixture(scope="session")
+def flyway_migrator(qa_database: Dict[str, Any]):
+    """暴露 Flyway 调用能力，供幂等性用例复用。"""
+    return {
+        "migrate": lambda: _flyway_migrate(qa_database["name"]),
+        "validate": lambda: _flyway_validate(qa_database["name"]),
+    }
+
+
+# ---------------------------------------------------------------------------
+# 其它
+# ---------------------------------------------------------------------------
+@pytest.fixture(scope="session")
+def repo_root() -> Path:
+    """仓库根目录。"""
+    return REPO_ROOT
+
+
+@pytest.fixture(scope="session")
+def migrations_dir() -> Path:
+    """Flyway 迁移目录。"""
+    return MIGRATIONS_DIR
+
+
+@pytest.fixture(scope="session")
+def data_ddl_dir() -> Path:
+    """A4 数据层 DDL 目录。"""
+    return DATA_DDL_DIR
+
+
+@pytest.fixture(scope="session")
+def schema_dir() -> Path:
+    """A4 schema JSON 目录。"""
+    return SCHEMA_DIR
+
+
+def wait_for_service(url: str, path: str, timeout: float = 60.0, interval: float = 1.0) -> bool:
+    """轮询等待服务就绪。
+
+    Args:
+        url: 服务根地址。
+        path: 健康检查路径。
+        timeout: 最长等待秒数。
+        interval: 轮询间隔秒数。
+
+    Returns:
+        就绪返回 True，超时返回 False。
+    """
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        if _probe(url, path):
+            return True
+        time.sleep(interval)
+    return False

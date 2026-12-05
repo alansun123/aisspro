@@ -1,0 +1,375 @@
+{
+  "_comment": "AISSPRO A5 · 验收路径与评审问题追溯矩阵（机器可读）。tools/measure_coverage.py 依据本文件计算「验收用例覆盖率」与「契约字段覆盖率」。",
+  "acceptance_paths": [
+    {
+      "id": "AC-01",
+      "slice": "登录",
+      "desc": "账号 + 口令登录，签发 HS256 JWT（开发规范 7.2 / 7.3）",
+      "tests": [
+        "security/test_jwt_authentication.py::test_login_issues_bearer_token_with_expiry",
+        "security/test_jwt_authentication.py::test_login_response_uses_frozen_envelope",
+        "security/test_jwt_authentication.py::test_jwt_contains_required_claims",
+        "e2e/cypress/e2e/01-login.cy.ts::test_login_valid_credentials_enter_evaluate_page"
+      ]
+    },
+    {
+      "id": "AC-02",
+      "slice": "登录",
+      "desc": "未认证访问受保护接口被拒（3001）",
+      "tests": [
+        "security/test_jwt_authentication.py::test_protected_endpoint_requires_token",
+        "security/test_access_control.py::test_unauthenticated_request_is_3001",
+        "security/test_access_control.py::test_plan_list_requires_authentication",
+        "security/test_access_control.py::test_poi_query_requires_authentication"
+      ]
+    },
+    {
+      "id": "AC-03",
+      "slice": "选址评估",
+      "desc": "填写业态 + 坐标 + 半径 + 预算，提交后返回候选点位与 0–100 分（看板接口 1）",
+      "tests": [
+        "integration/test_evaluate_happy_path.py::test_evaluate_valid_request_returns_200_envelope",
+        "integration/test_evaluate_happy_path.py::test_evaluate_response_contains_evaluation_id_and_candidates",
+        "integration/test_evaluate_happy_path.py::test_evaluate_candidate_contains_all_contract_fields",
+        "e2e/cypress/e2e/02-evaluate-flow.cy.ts::test_evaluate_submit_returns_candidates_with_five_dimensions"
+      ]
+    },
+    {
+      "id": "AC-04",
+      "slice": "选址评估",
+      "desc": "五维评分分解（traffic / population / rent / competition / visibility）",
+      "tests": [
+        "integration/test_evaluate_happy_path.py::test_evaluate_candidate_dimensions_match_five_dimensions",
+        "integration/test_evaluate_happy_path.py::test_evaluate_total_score_within_zero_to_hundred",
+        "contract/test_ai_service_contract.py::test_score_result_carries_five_dimensions",
+        "contract/test_ai_service_contract.py::test_score_total_score_equals_sum_of_contributions",
+        "e2e/cypress/e2e/02-evaluate-flow.cy.ts::test_evaluate_score_radar_chart_renders",
+        "e2e/cypress/e2e/02-evaluate-flow.cy.ts::test_evaluate_contribution_chart_renders"
+      ]
+    },
+    {
+      "id": "AC-05",
+      "slice": "选址评估",
+      "desc": "权重可自定义，总和归一化到 1.0（看板「评分维度」）",
+      "tests": [
+        "integration/test_evaluate_weights.py::test_evaluate_custom_weights_are_applied",
+        "integration/test_evaluate_weights.py::test_evaluate_partial_weights_are_accepted",
+        "integration/test_evaluate_weights.py::test_evaluate_weights_are_normalized_to_one",
+        "integration/test_evaluate_weights.py::test_evaluate_weights_affect_total_score",
+        "contract/test_ai_service_contract.py::test_score_weights_are_normalized_to_one",
+        "contract/test_ai_service_contract.py::test_score_partial_weights_merge_with_defaults",
+        "contract/test_ai_service_contract.py::test_score_candidate_feature_contract_is_enforced",
+        "contract/test_ai_service_contract.py::test_score_poi_count_and_rent_affect_dimension_scores"
+      ]
+    },
+    {
+      "id": "AC-06",
+      "slice": "选址评估",
+      "desc": "参数非法返回 4xxx（错误码分段）",
+      "tests": [
+        "integration/test_evaluate_invalid_params.py::test_evaluate_invalid_params_returns_4xxx",
+        "integration/test_evaluate_invalid_params.py::test_evaluate_invalid_params_returns_frozen_envelope",
+        "integration/test_evaluate_invalid_params.py::test_evaluate_malformed_json_returns_4xxx",
+        "integration/test_evaluate_invalid_params.py::test_evaluate_empty_body_returns_4xxx"
+      ]
+    },
+    {
+      "id": "AC-07",
+      "slice": "选址评估",
+      "desc": "统一响应体结构（code / message / data / pagination / timestamp）",
+      "tests": [
+        "integration/test_evaluate_happy_path.py::test_evaluate_response_contains_all_envelope_fields",
+        "regression/test_regression_core_flow.py::test_regression_envelope_shape_is_stable",
+        "regression/test_regression_core_flow.py::test_regression_dimension_set_is_stable"
+      ]
+    },
+    {
+      "id": "AC-08",
+      "slice": "选址评估",
+      "desc": "AI 服务不可用时显式降级（5002 / 503），不得返回伪造分数",
+      "tests": [
+        "integration/test_evaluate_ai_degradation.py::test_degraded_ai_score_returns_503",
+        "integration/test_evaluate_ai_degradation.py::test_degraded_ai_health_reports_not_ready",
+        "integration/test_evaluate_ai_degradation.py::test_backend_maps_ai_unavailable_to_5002",
+        "integration/test_evaluate_ai_degradation.py::test_backend_does_not_return_fake_scores_when_ai_down"
+      ]
+    },
+    {
+      "id": "AC-09",
+      "slice": "地图",
+      "desc": "地图出现候选点位标注，按评分色阶着色",
+      "tests": [
+        "e2e/cypress/e2e/02-evaluate-flow.cy.ts::test_evaluate_map_shows_candidate_markers",
+        "e2e/cypress/e2e/02-evaluate-flow.cy.ts::test_evaluate_candidate_table_shows_scores_and_source"
+      ]
+    },
+    {
+      "id": "AC-10",
+      "slice": "评分维度图",
+      "desc": "评分维度图渲染（雷达图 + 贡献度）",
+      "tests": [
+        "e2e/cypress/e2e/02-evaluate-flow.cy.ts::test_evaluate_score_radar_chart_renders",
+        "e2e/cypress/e2e/02-evaluate-flow.cy.ts::test_evaluate_contribution_chart_renders"
+      ]
+    },
+    {
+      "id": "AC-11",
+      "slice": "方案保存",
+      "desc": "保存选址方案（US-025）",
+      "tests": [
+        "regression/test_regression_core_flow.py::test_regression_login_evaluate_save_query_flow",
+        "regression/test_regression_core_flow.py::test_regression_save_is_idempotent_by_natural_key",
+        "e2e/cypress/e2e/03-plan-compare.cy.ts::test_savePlan_persists_and_appears_in_plans_page"
+      ]
+    },
+    {
+      "id": "AC-12",
+      "slice": "方案对比",
+      "desc": "方案对比页可见已保存方案并可加入对比（US-024）",
+      "tests": [
+        "e2e/cypress/e2e/03-plan-compare.cy.ts::test_plans_page_shows_comparison_section",
+        "e2e/cypress/e2e/03-plan-compare.cy.ts::test_plans_page_allows_selecting_plans_for_comparison"
+      ]
+    },
+    {
+      "id": "AC-13",
+      "slice": "数据层",
+      "desc": "半径圈查询走 GiST 空间索引（500m / 1km / 3km）",
+      "tests": [
+        "contract/test_data_consistency.py::test_gist_index_exists_on_pois_geom",
+        "contract/test_data_consistency.py::test_radius_query_uses_spatial_index",
+        "contract/test_data_consistency.py::test_radius_helper_functions_exist"
+      ]
+    },
+    {
+      "id": "AC-14",
+      "slice": "数据层",
+      "desc": "接口 3 数据查询（GET /api/v1/data/poi）含分页与 data_source",
+      "tests": [
+        "integration/test_data_source_contract.py::test_poi_query_reports_data_source",
+        "security/test_data_masking.py::test_poi_query_address_is_masked"
+      ]
+    },
+    {
+      "id": "AC-15",
+      "slice": "数据一致性",
+      "desc": "三张冻结表的类型、约束、触发器、幂等性与枚举取值域",
+      "tests": [
+        "contract/test_data_consistency.py::test_is_deleted_is_boolean_not_tinyint",
+        "contract/test_data_consistency.py::test_timestamps_are_timestamptz",
+        "contract/test_data_consistency.py::test_id_is_bigint_identity",
+        "contract/test_data_consistency.py::test_pois_geom_is_generated_geography",
+        "contract/test_data_consistency.py::test_frozen_columns_match_schema_json",
+        "contract/test_data_consistency.py::test_updated_at_trigger_refreshes_on_update",
+        "contract/test_data_consistency.py::test_flyway_migrate_rerun_is_idempotent",
+        "contract/test_data_consistency.py::test_raw_ddl_replay_is_idempotent",
+        "contract/test_data_consistency.py::test_brand_type_and_poi_category_domains_are_independent",
+        "contract/test_data_consistency.py::test_enums_match_data_engineer_contracts_module",
+        "contract/test_data_consistency.py::test_pois_source_column_is_not_null_and_populated",
+        "contract/test_data_consistency.py::test_location_scores_evaluated_at_is_timestamptz_not_null"
+      ]
+    },
+    {
+      "id": "AC-16",
+      "slice": "数据一致性",
+      "desc": "坐标纠偏 WGS84 / GCJ-02 / BD-09 互转正确",
+      "tests": [
+        "contract/test_coords_transform.py::test_wgs84_to_gcj02_matches_third_party_reference",
+        "contract/test_coords_transform.py::test_wgs84_gcj02_round_trip_returns_original",
+        "contract/test_coords_transform.py::test_wgs84_bd09_round_trip_returns_original",
+        "contract/test_coords_transform.py::test_database_stores_wgs84_consistently"
+      ]
+    },
+    {
+      "id": "AC-17",
+      "slice": "数据真实性",
+      "desc": "响应 data_source 如实标注 FIXTURE / LIVE，合成数据不得标 LIVE",
+      "tests": [
+        "integration/test_data_source_contract.py::test_evaluate_data_source_value_in_allowed_domain",
+        "integration/test_data_source_contract.py::test_evaluate_data_source_is_consistent_across_candidates",
+        "integration/test_data_source_contract.py::test_evaluate_without_live_credentials_reports_fixture",
+        "contract/test_data_consistency.py::test_data_source_mapping_function_marks_fixture_and_live",
+        "contract/test_data_consistency.py::test_synthetic_data_is_marked_in_fixture_manifest"
+      ]
+    }
+  ],
+  "review_issues": [
+    {
+      "id": "R10",
+      "desc": "AI 准确率 A/B 测试方法",
+      "owner": "QA + AIEngineer",
+      "deliverable": "docs/accuracy-ab-plan.md + ab/run_ab_test.py",
+      "executed": true,
+      "tests": [
+        "contract/test_ai_service_contract.py::test_score_model_version_is_stable_across_calls"
+      ],
+      "note": "A/B 方案与实测结果见 docs/accuracy-ab-plan.md 与 reports/ab/；协议用例由 ab/run_ab_test.py 执行（pytest 之外独立运行）"
+    },
+    {
+      "id": "R11",
+      "desc": "性能测试场景定义",
+      "owner": "QA",
+      "deliverable": "performance/scenarios.md + performance/test_performance_sla.py",
+      "executed": false,
+      "tests": [
+        "performance/test_performance_sla.py::test_single_evaluation_p95_within_sla",
+        "performance/test_performance_sla.py::test_single_evaluation_max_within_sla",
+        "performance/test_performance_sla.py::test_concurrent_100_users_meets_sla",
+        "performance/test_performance_sla.py::test_batch_1000_poi_query_within_sla",
+        "performance/test_performance_sla.py::test_batch_candidate_count_is_bounded"
+      ],
+      "note": "待后端就绪后执行（当前后端未启动）"
+    },
+    {
+      "id": "R12",
+      "desc": "回归测试策略",
+      "owner": "QA",
+      "deliverable": "regression/ + docs/test-plan.md",
+      "executed": false,
+      "tests": [
+        "regression/test_regression_core_flow.py::test_regression_login_evaluate_save_query_flow",
+        "regression/test_regression_core_flow.py::test_regression_save_is_idempotent_by_natural_key",
+        "regression/test_regression_core_flow.py::test_regression_envelope_shape_is_stable",
+        "regression/test_regression_core_flow.py::test_regression_all_brand_types_are_accepted",
+        "regression/test_regression_core_flow.py::test_regression_evaluation_is_stable_across_repeats"
+      ],
+      "note": "待后端就绪后执行（当前后端未启动）"
+    },
+    {
+      "id": "R13",
+      "desc": "数据脱敏策略",
+      "owner": "Backend + DataEngineer",
+      "deliverable": "security/test_data_masking.py",
+      "executed": true,
+      "tests": [
+        "security/test_data_masking.py::test_masking_utils_covers_required_operations",
+        "security/test_data_masking.py::test_masking_utils_redacts_long_digit_sequences",
+        "security/test_data_masking.py::test_poi_service_masks_address_before_returning",
+        "security/test_data_masking.py::test_no_plaintext_credential_in_production_code"
+      ],
+      "note": "静态断言已实测通过；运行时脱敏断言待后端就绪后执行"
+    },
+    {
+      "id": "R14",
+      "desc": "API 限流防刷",
+      "owner": "Backend",
+      "deliverable": "security/test_rate_limit.py",
+      "executed": false,
+      "tests": [
+        "security/test_rate_limit.py::test_rate_limit_triggers_429_with_3003",
+        "security/test_rate_limit.py::test_rate_limit_does_not_return_5xx",
+        "security/test_rate_limit.py::test_rate_limit_response_uses_frozen_envelope",
+        "security/test_rate_limit.py::test_rate_limit_is_scoped_per_principal"
+      ],
+      "note": "待后端就绪后执行（当前后端未启动）"
+    },
+    {
+      "id": "R15",
+      "desc": "日志审计（导出 / 权限变更）",
+      "owner": "Backend",
+      "deliverable": "security/test_audit_log.py",
+      "executed": true,
+      "tests": [
+        "security/test_audit_log.py::test_sensitive_operations_are_annotated",
+        "security/test_audit_log.py::test_audit_aspect_records_required_fields",
+        "security/test_audit_log.py::test_audit_aspect_masks_parameters",
+        "security/test_audit_log.py::test_audit_aspect_does_not_log_credentials"
+      ],
+      "note": "结构断言已实测通过；运行时断言需设置 AISS_BACKEND_LOG_FILE 后执行"
+    }
+  ],
+  "contract_fields": {
+    "接口1.请求": [
+      "brand_type",
+      "longitude",
+      "latitude",
+      "radius_m",
+      "budget_per_sqm",
+      "weights"
+    ],
+    "接口1.Response.data": [
+      "evaluation_id",
+      "candidates",
+      "model_version",
+      "data_freshness"
+    ],
+    "接口1.candidate": [
+      "location_id",
+      "name",
+      "longitude",
+      "latitude",
+      "total_score",
+      "dimensions",
+      "risk_level",
+      "data_source"
+    ],
+    "接口1.dimension": [
+      "code",
+      "label",
+      "score",
+      "weight",
+      "contribution"
+    ],
+    "接口2.请求.candidate": [
+      "location_id",
+      "longitude",
+      "latitude",
+      "poi_count",
+      "rent_per_sqm",
+      "population_density"
+    ],
+    "接口2.Response": [
+      "model_version",
+      "scored_at",
+      "results"
+    ],
+    "统一响应体": [
+      "code",
+      "message",
+      "data",
+      "pagination",
+      "timestamp"
+    ],
+    "接口3.查询参数": [
+      "longitude",
+      "latitude",
+      "radius_m",
+      "category"
+    ],
+    "locations表": [
+      "id",
+      "name",
+      "longitude",
+      "latitude",
+      "brand_type",
+      "budget_per_sqm",
+      "is_deleted",
+      "created_at",
+      "updated_at"
+    ],
+    "location_scores表": [
+      "id",
+      "location_id",
+      "total_score",
+      "dimensions",
+      "model_version",
+      "risk_level",
+      "evaluated_at",
+      "is_deleted",
+      "created_at",
+      "updated_at"
+    ],
+    "pois表": [
+      "id",
+      "name",
+      "category",
+      "longitude",
+      "latitude",
+      "address",
+      "source",
+      "is_deleted",
+      "created_at",
+      "updated_at"
+    ]
+  }
+}

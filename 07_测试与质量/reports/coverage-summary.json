@@ -1,0 +1,280 @@
+{
+  "acceptance_case_coverage": {
+    "paths_total": 17,
+    "paths_fully_covered": 17,
+    "cases_total": 72,
+    "cases_covered": 72,
+    "rate": 1.0,
+    "detail": [
+      {
+        "id": "AC-01",
+        "desc": "账号 + 口令登录，签发 HS256 JWT（开发规范 7.2 / 7.3）",
+        "total": 4,
+        "covered": 4,
+        "missing": []
+      },
+      {
+        "id": "AC-02",
+        "desc": "未认证访问受保护接口被拒（3001）",
+        "total": 4,
+        "covered": 4,
+        "missing": []
+      },
+      {
+        "id": "AC-03",
+        "desc": "填写业态 + 坐标 + 半径 + 预算，提交后返回候选点位与 0–100 分（看板接口 1）",
+        "total": 4,
+        "covered": 4,
+        "missing": []
+      },
+      {
+        "id": "AC-04",
+        "desc": "五维评分分解（traffic / population / rent / competition / visibility）",
+        "total": 6,
+        "covered": 6,
+        "missing": []
+      },
+      {
+        "id": "AC-05",
+        "desc": "权重可自定义，总和归一化到 1.0（看板「评分维度」）",
+        "total": 8,
+        "covered": 8,
+        "missing": []
+      },
+      {
+        "id": "AC-06",
+        "desc": "参数非法返回 4xxx（错误码分段）",
+        "total": 4,
+        "covered": 4,
+        "missing": []
+      },
+      {
+        "id": "AC-07",
+        "desc": "统一响应体结构（code / message / data / pagination / timestamp）",
+        "total": 3,
+        "covered": 3,
+        "missing": []
+      },
+      {
+        "id": "AC-08",
+        "desc": "AI 服务不可用时显式降级（5002 / 503），不得返回伪造分数",
+        "total": 4,
+        "covered": 4,
+        "missing": []
+      },
+      {
+        "id": "AC-09",
+        "desc": "地图出现候选点位标注，按评分色阶着色",
+        "total": 2,
+        "covered": 2,
+        "missing": []
+      },
+      {
+        "id": "AC-10",
+        "desc": "评分维度图渲染（雷达图 + 贡献度）",
+        "total": 2,
+        "covered": 2,
+        "missing": []
+      },
+      {
+        "id": "AC-11",
+        "desc": "保存选址方案（US-025）",
+        "total": 3,
+        "covered": 3,
+        "missing": []
+      },
+      {
+        "id": "AC-12",
+        "desc": "方案对比页可见已保存方案并可加入对比（US-024）",
+        "total": 2,
+        "covered": 2,
+        "missing": []
+      },
+      {
+        "id": "AC-13",
+        "desc": "半径圈查询走 GiST 空间索引（500m / 1km / 3km）",
+        "total": 3,
+        "covered": 3,
+        "missing": []
+      },
+      {
+        "id": "AC-14",
+        "desc": "接口 3 数据查询（GET /api/v1/data/poi）含分页与 data_source",
+        "total": 2,
+        "covered": 2,
+        "missing": []
+      },
+      {
+        "id": "AC-15",
+        "desc": "三张冻结表的类型、约束、触发器、幂等性与枚举取值域",
+        "total": 12,
+        "covered": 12,
+        "missing": []
+      },
+      {
+        "id": "AC-16",
+        "desc": "坐标纠偏 WGS84 / GCJ-02 / BD-09 互转正确",
+        "total": 4,
+        "covered": 4,
+        "missing": []
+      },
+      {
+        "id": "AC-17",
+        "desc": "响应 data_source 如实标注 FIXTURE / LIVE，合成数据不得标 LIVE",
+        "total": 5,
+        "covered": 5,
+        "missing": []
+      }
+    ]
+  },
+  "review_issue_coverage": {
+    "issues_total": 6,
+    "issues_fully_covered": 6,
+    "cases_total": 23,
+    "cases_covered": 23,
+    "rate": 1.0,
+    "detail": [
+      {
+        "id": "R10",
+        "desc": "AI 准确率 A/B 测试方法",
+        "owner": "QA + AIEngineer",
+        "deliverable": "docs/accuracy-ab-plan.md + ab/run_ab_test.py",
+        "executed": true,
+        "total": 1,
+        "covered": 1,
+        "missing": []
+      },
+      {
+        "id": "R11",
+        "desc": "性能测试场景定义",
+        "owner": "QA",
+        "deliverable": "performance/scenarios.md + performance/test_performance_sla.py",
+        "executed": false,
+        "total": 5,
+        "covered": 5,
+        "missing": []
+      },
+      {
+        "id": "R12",
+        "desc": "回归测试策略",
+        "owner": "QA",
+        "deliverable": "regression/ + docs/test-plan.md",
+        "executed": false,
+        "total": 5,
+        "covered": 5,
+        "missing": []
+      },
+      {
+        "id": "R13",
+        "desc": "数据脱敏策略",
+        "owner": "Backend + DataEngineer",
+        "deliverable": "security/test_data_masking.py",
+        "executed": true,
+        "total": 4,
+        "covered": 4,
+        "missing": []
+      },
+      {
+        "id": "R14",
+        "desc": "API 限流防刷",
+        "owner": "Backend",
+        "deliverable": "security/test_rate_limit.py",
+        "executed": false,
+        "total": 4,
+        "covered": 4,
+        "missing": []
+      },
+      {
+        "id": "R15",
+        "desc": "日志审计（导出 / 权限变更）",
+        "owner": "Backend",
+        "deliverable": "security/test_audit_log.py",
+        "executed": true,
+        "total": 4,
+        "covered": 4,
+        "missing": []
+      }
+    ]
+  },
+  "contract_field_coverage": {
+    "fields_total": 70,
+    "fields_covered": 70,
+    "rate": 1.0,
+    "detail": [
+      {
+        "group": "接口1.请求",
+        "total": 6,
+        "covered": 6,
+        "missing": []
+      },
+      {
+        "group": "接口1.Response.data",
+        "total": 4,
+        "covered": 4,
+        "missing": []
+      },
+      {
+        "group": "接口1.candidate",
+        "total": 8,
+        "covered": 8,
+        "missing": []
+      },
+      {
+        "group": "接口1.dimension",
+        "total": 5,
+        "covered": 5,
+        "missing": []
+      },
+      {
+        "group": "接口2.请求.candidate",
+        "total": 6,
+        "covered": 6,
+        "missing": []
+      },
+      {
+        "group": "接口2.Response",
+        "total": 3,
+        "covered": 3,
+        "missing": []
+      },
+      {
+        "group": "统一响应体",
+        "total": 5,
+        "covered": 5,
+        "missing": []
+      },
+      {
+        "group": "接口3.查询参数",
+        "total": 4,
+        "covered": 4,
+        "missing": []
+      },
+      {
+        "group": "locations表",
+        "total": 9,
+        "covered": 9,
+        "missing": []
+      },
+      {
+        "group": "location_scores表",
+        "total": 10,
+        "covered": 10,
+        "missing": []
+      },
+      {
+        "group": "pois表",
+        "total": 10,
+        "covered": 10,
+        "missing": []
+      }
+    ]
+  },
+  "execution_summary": {
+    "passed": 92,
+    "skipped": 157,
+    "xfailed": 2,
+    "failed": 0,
+    "error": 0,
+    "total": 251
+  }
+}
