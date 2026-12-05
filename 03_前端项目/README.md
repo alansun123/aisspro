@@ -134,13 +134,19 @@ pnpm format
 
 ### 环境变量说明（`.env.local`）
 
-| 变量                | 用途                                               | 缺省行为                                                                                                            |
-| ------------------- | -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `VITE_API_BASE_URL` | 前端调用后端的基地址                               | 空串 → 走 Vite 代理（开发）/ 同源（生产）                                                                           |
-| `VITE_API_TARGET`   | Vite `/api` 代理的后端目标                         | `http://localhost:8080`                                                                                             |
-| `VITE_MAPBOX_TOKEN` | Mapbox GL JS 访问令牌                              | **留空 → 地图降级为占位示意图并给出明确提示**                                                                       |
-| `VITE_AMAP_KEY`     | 高德 JS API Key（Mapbox 缺失时的二级降级）         | 留空 → 使用占位示意图                                                                                               |
-| `VITE_DEMO_AUTH`    | 本地演示模式开关（登录页「进入本地演示模式」入口） | **本地开发默认 `true`**（`.env.example` 模板值）；**CI 与生产 compose 必须显式置 `false`**（Chief 裁决 2026-12-05） |
+| 变量                | 用途                                               | 缺省行为                                                                                                              |
+| ------------------- | -------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `VITE_API_BASE_URL` | 前端调用后端的基地址                               | 空串 → 走 Vite 代理（开发）/ 同源（生产）                                                                             |
+| `VITE_API_TARGET`   | Vite `/api` 代理的后端目标                         | `http://localhost:8080`                                                                                               |
+| `VITE_MAPBOX_TOKEN` | Mapbox GL JS 访问令牌                              | **留空 → 地图降级为占位示意图并给出明确提示**                                                                         |
+| `VITE_AMAP_KEY`     | 高德 JS API Key（Mapbox 缺失时的二级降级）         | 留空 → 使用占位示意图                                                                                                 |
+| `VITE_DEMO_AUTH`    | 本地演示模式开关（登录页「进入本地演示模式」入口） | **本地开发默认 `true`**；**显式 `false` 优先级最高** —— CI 与生产 compose 必须显式置 `false`（Chief 裁决 2026-12-05） |
+
+> **演示模式取值规则**（`src/utils/request.ts` 的 `DEMO_AUTH_ENABLED`）：
+> 显式 `false` → 关闭（任何环境）；显式 `true` → 开启；**未设置 → 跟随构建模式**
+> （`vite dev` 默认 `true`，生产构建默认 `false`）。
+> 演示模式用本地占位令牌绕过后端鉴权，**会掩盖真实鉴权链路的问题（缺陷 D-004 即曾被掩盖）**，
+> 因此**联调与验收环境必须显式置 `VITE_DEMO_AUTH=false`**（@QA 的 runbook 已如此配置）。
 
 > 仓库根目录 `.env.example` 由 Chief 维护；本目录 `.env.example` 仅列前端所需变量，**不包含任何真实密钥**。
 > 令牌 / 密钥的获取与暴露属于「四·二」第 ③ 类，需 Chief 转产品负责人，本 Agent 不自行申领。
@@ -213,6 +219,14 @@ pnpm format
    现按后端 `ErrorCode` 枚举逐值对齐（`src/utils/api-envelope.ts`），由
    `src/utils/__tests__/error-codes.spec.ts` 锁定三段互斥。
 
+9. **`.el-dialog__wrapper` 兼容层必须复位为 `position: static`**（D-006）：
+   Element Plus 2.x 虽把弹层根节点换成 `.el-overlay`，样式表里**仍保留**遗留规则
+   `.el-dialog__wrapper { position: fixed; inset: 0; overflow: auto }`；
+   而 `position: fixed` **会创建层叠上下文**，被包住的 `.el-overlay`（z-index 2006）层级被限制在容器内，
+   表格单元格（`position: relative; z-index: 1`）因此反盖模态框、「保存」按钮点不到。
+   该兼容容器仅用于让 @QA 的 `cy.get('.el-dialog__wrapper').should('not.be.visible')` 断言成立，
+   样式复位写在 `views/location/EvaluateView.vue` 的 scoped CSS 中，**不要删掉**。
+
 ### 与 `02_开发规范.md` 的有意偏差（需 Chief 确认）
 
 | #   | 规范原文                           | 本工程做法                                                                                      | 理由                                                                                    |
@@ -223,22 +237,27 @@ pnpm format
 
 ## 八、本地实测记录（2026-12-05）
 
-| #   | 验证项                            | 方法                                                                                | 结果                                                                                 |
-| --- | --------------------------------- | ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| 1   | `pnpm install`                    | 干净 `node_modules` + `--frozen-lockfile`                                           | 通过，55s                                                                            |
-| 2   | `pnpm build`                      | `vue-tsc --noEmit && vite build`                                                    | 通过，2286 modules，3.99s                                                            |
-| 3   | `pnpm test`                       | Vitest（jsdom）                                                                     | 6 个文件 / **60 个用例全部通过**（D-004 / D-005 回归已含）                           |
-| 4   | `pnpm lint`                       | ESLint（Vue3 + Airbnb TS + Prettier）                                               | 0 error                                                                              |
-| 4-1 | `pnpm format:check`               | Prettier                                                                            | 全部文件通过 Prettier 检查                                                           |
-| 5   | 地图无 token 不白屏               | 浏览器实测，未配置 `VITE_MAPBOX_TOKEN` / `VITE_AMAP_KEY`                            | 渲染占位示意图 + 橙色告警「未配置 VITE_MAPBOX_TOKEN…」                               |
-| 6   | 表单可提交                        | 点击「开始评估」，观察网络                                                          | 实际发出 `POST /api/v1/locations/evaluate`（未 mock）                                |
-| 7   | 后端未就绪的表现                  | 停止后端后提交                                                                      | 页面顶部提示「请求失败（HTTP 500）」，候选列表保持为空                               |
-| 8   | 评估结果渲染                      | 用**临时本地校验桩**（`/tmp` 一次性脚本，不入库、不含在交付物中）按冻结契约返回数据 | 地图 3 个评分色阶标注 + 候选表（评分/等级/风险/数据来源）+ 雷达图 + 贡献度图全部渲染 |
-| 9   | 保存方案与对比（US-025 / US-024） | 保存 2 个方案后在「方案与对比」页勾选                                               | `POST /api/v1/locations` 200；柱状对比图 + 维度雷达图渲染                            |
-| 10  | 401 跳登录                        | 临时返回 401 的校验桩                                                               | 清令牌并跳转 `/login?redirect=/location/plans`                                       |
-| 11  | 登录请求体字段名（D-004）         | 单测 `contract-payloads.spec.ts` + 页面实测拦截                                     | 请求体为 `{username, password}`，**不含 `email`**                                    |
-| 12  | 保存方案请求体字段（D-004 联动）  | 单测 `contract-payloads.spec.ts`                                                    | 只含 5 个契约字段，**不含 `radius_m / weights / evaluation_id / remark`**            |
-| 13  | 维度渲染顺序（D-005）             | 单测 `dimension-order.spec.ts`                                                      | `DIMENSION_CODES` 与冻结契约一致；4 个渲染组件均从该常量派生，无硬编码维度           |
+| #   | 验证项                            | 方法                                                                                | 结果                                                                                                                                                              |
+| --- | --------------------------------- | ----------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | `pnpm install`                    | 干净 `node_modules` + `--frozen-lockfile`                                           | 通过，55s                                                                                                                                                         |
+| 2   | `pnpm build`                      | `vue-tsc --noEmit && vite build`                                                    | 通过，built in 3.87s                                                                                                                                              |
+| 3   | `pnpm test`                       | Vitest（jsdom）                                                                     | 7 个文件 / **69 个用例全部通过**（D-004 / D-005 / D-006 回归已含）                                                                                                |
+| 4   | `pnpm lint`                       | ESLint（Vue3 + Airbnb TS + Prettier）                                               | 0 error                                                                                                                                                           |
+| 4-1 | `pnpm format:check`               | Prettier                                                                            | 全部文件通过 Prettier 检查                                                                                                                                        |
+| 5   | 地图无 token 不白屏               | 浏览器实测，未配置 `VITE_MAPBOX_TOKEN` / `VITE_AMAP_KEY`                            | 渲染占位示意图 + 橙色告警「未配置 VITE_MAPBOX_TOKEN…」                                                                                                            |
+| 6   | 表单可提交                        | 点击「开始评估」，观察网络                                                          | 实际发出 `POST /api/v1/locations/evaluate`（未 mock）                                                                                                             |
+| 7   | 后端未就绪的表现                  | 停止后端后提交                                                                      | 页面顶部提示「请求失败（HTTP 500）」，候选列表保持为空                                                                                                            |
+| 8   | 评估结果渲染                      | 用**临时本地校验桩**（`/tmp` 一次性脚本，不入库、不含在交付物中）按冻结契约返回数据 | 地图 3 个评分色阶标注 + 候选表（评分/等级/风险/数据来源）+ 雷达图 + 贡献度图全部渲染                                                                              |
+| 9   | 保存方案与对比（US-025 / US-024） | 保存 2 个方案后在「方案与对比」页勾选                                               | `POST /api/v1/locations` 200；柱状对比图 + 维度雷达图渲染                                                                                                         |
+| 10  | 401 跳登录                        | 临时返回 401 的校验桩                                                               | 清令牌并跳转 `/login?redirect=/location/plans`                                                                                                                    |
+| 11  | 登录请求体字段名（D-004）         | 单测 `contract-payloads.spec.ts` + 页面实测拦截                                     | 请求体为 `{username, password}`，**不含 `email`**                                                                                                                 |
+| 12  | 保存方案请求体字段（D-004 联动）  | 单测 `contract-payloads.spec.ts`                                                    | 只含 5 个契约字段，**不含 `radius_m / weights / evaluation_id / remark`**                                                                                         |
+| 13  | 维度渲染顺序（D-005）             | 单测 `dimension-order.spec.ts`                                                      | `DIMENSION_CODES` 与冻结契约一致；4 个渲染组件均从该常量派生，无硬编码维度                                                                                        |
+| 14  | 登录链路实跑（D-004 回归）        | 真实登录页提交 → 校验桩捕获请求体                                                   | 桩收到 `{"username":"qa_tester@example.com","password":"Qa@Test2026"}`，键集恰为 `["username","password"]`，**无 `email`**；登录成功跳 `/location/evaluate`       |
+| 15  | 评估请求体实跑                    | 点击「开始评估」→ 校验桩捕获请求体                                                  | 键集 `["brand_type","longitude","latitude","radius_m","budget_per_sqm","weights"]`，与后端 `EvaluateLocationRequest`（全局 SNAKE_CASE）逐字段一致                 |
+| 16  | 保存方案请求体实跑                | 填写方案名 + 备注 → 保存 → 校验桩捕获请求体                                         | 键集恰为 `["name","longitude","latitude","brand_type","budget_per_sqm"]` 5 字段，**不含** `radius_m / weights / evaluation_id / remark`                           |
+| 17  | 非法输入被前端拦截                | 预算填 `999999` → 点击「开始评估」                                                  | 出现 `.el-form-item__error`「每㎡预算需在 1 ~ 100000 元之间」；**桩请求计数不变**（未下发请求）                                                                   |
+| 18  | 弹层不被表格遮挡（D-006）         | 打开「保存选址方案」→ 查保存按钮中心点的顶层元素                                    | 顶层元素为保存按钮本身（此前是表格单元格），「保存」按钮可点击；保存后 `.el-dialog__wrapper` 存在且 `display:none`（满足 @QA 的 `should('not.be.visible')` 断言） |
 
 > 第 8–10 项使用的校验桩是**一次性本地验证脚本**，位于 `/tmp`、验证后已删除，
 > **不属于交付物、未写入仓库**，前端代码中不含任何 mock 逻辑。
@@ -256,16 +275,17 @@ pnpm format
 
 ## 十、缺陷与契约裁决落地记录（2026-12-05 · Chief 裁决）
 
-| 裁决                     | 前端落地                                                                                                                                                                     | 状态                  |
-| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
-| **D-004** 登录字段名     | 登录请求体改为 `{username, password}`，构造收敛到 `utils/contract-payloads.ts`，由单测锁定字段名；不再下发 `email`                                                           | 已修，附回归用例      |
-| **D-005** 维度渲染顺序   | `DIMENSION_CODES` 调整为冻结契约序（`traffic / population / rent / competition / visibility`）；4 个渲染组件统一由该常量派生；新增 `dimension-order.spec.ts`                 | 已修，附回归用例      |
-| 裁决 六·1 保存方案请求体 | 只下发 `name / longitude / latitude / brand_type / budget_per_sqm` 5 字段；`radius_m / weights / evaluation_id` 改为前端本地补全（`utils/local-plans.ts`）                   | 已落地                |
-| 裁决 六·2 列表内嵌评分   | 列表 / 详情统一读 `latest_score.total_score` / `latest_score.dimensions`；守卫 `isISavedPlan` 同步校验嵌套评分结构                                                           | 已落地                |
-| 裁决 六·3 登录与 401     | 登录路径 `POST /api/v1/auth/login`；401 或业务码 3001 → 清令牌 → `/login?redirect=<原路径>`；登录接口自身 401 不跳转                                                         | 已落地                |
-| 裁决 七 端点缺口         | 列表 / 取消收藏在 README、页面状态与代码注释中均标注「后端未实现，不标记通过」                                                                                               | 已标注，等待 @Backend |
-| **D-003** 越权 3002      | 按后端 `ErrorCode` 枚举区分 3001（会话失效 → 清令牌跳登录）与 3002（角色越权 → **保留会话**仅提示）、3003（限流 → 仅提示）；此前整个 3xxx 段被判鉴权失败，会把越权用户误登出 | 已修，附回归用例      |
-| 裁决 十一 规范偏差       | ESLint 组合、关闭 `no-void`、表单 `novalidate` 三处偏差**获 Chief 批准**，见本文件「与 `02_开发规范.md` 的有意偏差」                                                         | 已批准                |
+| 裁决                     | 前端落地                                                                                                                                                                                                                                                                                                                                        | 状态                     |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ |
+| **D-004** 登录字段名     | 登录请求体改为 `{username, password}`，构造收敛到 `utils/contract-payloads.ts`，由单测锁定字段名；不再下发 `email`                                                                                                                                                                                                                              | 已修，附回归用例         |
+| **D-005** 维度渲染顺序   | `DIMENSION_CODES` 调整为冻结契约序（`traffic / population / rent / competition / visibility`）；4 个渲染组件统一由该常量派生；新增 `dimension-order.spec.ts`                                                                                                                                                                                    | 已修，附回归用例         |
+| **D-006** 弹层被表格遮挡 | A1 自查新发现：兼容容器 `.el-dialog__wrapper` 命中 EP 遗留 `position:fixed` 样式 → **创建层叠上下文**，把 `.el-overlay`（z-index 2006）困在容器内，候选表格单元格（`z-index:1`）反盖模态框，「保存」按钮点不到（@QA 的 `cy.get('.el-dialog__footer button').contains('保存').click()` 同样会被遮挡拦截）。修复：该容器复位为 `position: static` | 已修，附实测记录第 18 项 |
+| 裁决 六·1 保存方案请求体 | 只下发 `name / longitude / latitude / brand_type / budget_per_sqm` 5 字段；`radius_m / weights / evaluation_id` 改为前端本地补全（`utils/local-plans.ts`）                                                                                                                                                                                      | 已落地                   |
+| 裁决 六·2 列表内嵌评分   | 列表 / 详情统一读 `latest_score.total_score` / `latest_score.dimensions`；守卫 `isISavedPlan` 同步校验嵌套评分结构                                                                                                                                                                                                                              | 已落地                   |
+| 裁决 六·3 登录与 401     | 登录路径 `POST /api/v1/auth/login`；401 或业务码 3001 → 清令牌 → `/login?redirect=<原路径>`；登录接口自身 401 不跳转                                                                                                                                                                                                                            | 已落地                   |
+| 裁决 七 端点缺口         | 列表 / 取消收藏在 README、页面状态与代码注释中均标注「后端未实现，不标记通过」                                                                                                                                                                                                                                                                  | 已标注，等待 @Backend    |
+| **D-003** 越权 3002      | 按后端 `ErrorCode` 枚举区分 3001（会话失效 → 清令牌跳登录）与 3002（角色越权 → **保留会话**仅提示）、3003（限流 → 仅提示）；此前整个 3xxx 段被判鉴权失败，会把越权用户误登出                                                                                                                                                                    | 已修，附回归用例         |
+| 裁决 十一 规范偏差       | ESLint 组合、关闭 `no-void`、表单 `novalidate` 三处偏差**获 Chief 批准**，见本文件「与 `02_开发规范.md` 的有意偏差」                                                                                                                                                                                                                            | 已批准                   |
 
 ### 联调顺序建议（给 @QA 与 @Backend）
 
@@ -274,3 +294,7 @@ pnpm format
 2. @QA 用真实后端补跑 `01-login.cy.ts`（D-004 回归，断言请求体含 `username`）、
    `02-evaluate-flow.cy.ts`、`03-plan-compare.cy.ts`；
 3. @QA 补一条维度顺序断言（前端已提供 `dimension-order.spec.ts` 与冻结顺序常量，可直接对齐）。
+4. @QA：D-006 修复后，保存对话框不再被候选表格遮挡，「保存」按钮可正常点击；
+   `.el-dialog__wrapper` 兼容容器仍保留（断言「保存后不可见」成立），
+   **但建议同步升级选择器为 `.el-overlay`**（EP 2.14 的真实类名），
+   两者并存不影响断言；`03-plan-compare.cy.ts` 的列表用例仍需等 @Backend 的列表端点就绪。

@@ -92,6 +92,10 @@
       对话框外层保留 `.el-dialog__wrapper` 兼容类：
       Element Plus 2.x 已移除该类（A5 E2E 用例 `03-plan-compare.cy.ts` 仍以它断言「保存后对话框关闭」），
       故此处保留一个随开关显隐的同名容器，避免 E2E 断言因选择器失效而误判。
+
+      配套 CSS 见文件末尾 `.el-dialog__wrapper` 规则：EP 遗留样式会让该容器创建层叠上下文，
+      把 `.el-overlay`（z-index 2006）困在容器内，导致候选表格单元格（z-index 1）反盖模态框、
+      「保存」按钮点不到 —— 必须复位为 `position: static`。
     -->
     <div v-show="saveDialogVisible" class="el-dialog__wrapper">
       <el-dialog v-model="saveDialogVisible" title="保存选址方案（US-025）" width="460px">
@@ -247,5 +251,26 @@ async function confirmSave(): Promise<void> {
 
 .evaluate-view__block {
   margin-bottom: 12px;
+}
+
+/**
+ * `.el-dialog__wrapper` 兼容层的样式复位（仅影响本组件内这一层容器）
+ *
+ * 背景：Element Plus 2.x 虽已把弹层根节点换成 `.el-overlay`，但其样式表仍保留遗留规则
+ * `.el-dialog__wrapper { position: fixed; inset: 0; overflow: auto }`。
+ * `position: fixed` **会创建层叠上下文**，于是被包在里面的 `.el-overlay`（z-index 2006）
+ * 的层级被限制在该容器内部；候选表格的单元格自带 `position: relative; z-index: 1`，
+ * 结果反而**盖在模态框之上**，对话框底部「保存」按钮被遮挡无法点击
+ * （浏览器实测 `elementFromPoint` 命中的是表格单元格而非保存按钮；
+ *  Cypress 的 `cy.get('.el-dialog__footer button').contains('保存').click()` 同样会被遮挡拦截）。
+ *
+ * 处理：把该容器复位为 `position: static`，不再创建层叠上下文，
+ * `.el-overlay` 的 z-index 回到根层叠上下文，模态框稳定盖在表格之上；
+ * 容器本身零高度、不影响页面布局，`v-show` 隐藏后 E2E 断言「不可见」依然成立。
+ */
+.el-dialog__wrapper {
+  position: static;
+  inset: auto;
+  overflow: visible;
 }
 </style>
