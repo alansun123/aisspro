@@ -10,7 +10,9 @@
 --------
 * GCJ-02 -> WGS84 采用 **迭代反解**，收敛精度优于 1e-9 度（约 0.1 毫米），
   避免常见「一次差值反解」在长距离下产生百米级误差。
-* 中国境外坐标不做偏移，直接原样返回。
+* **中国境外坐标不做偏移，直接原样返回**：该保护覆盖全部四个方向的转换函数
+  （``wgs84_to_gcj02`` / ``gcj02_to_wgs84`` / ``gcj02_to_bd09`` / ``bd09_to_gcj02``），
+  因此 ``wgs84_to_bd09`` 与 ``bd09_to_wgs84`` 在境内外行为一致且互为镜像。
 * 所有函数均为纯函数，不依赖网络与第三方库，便于单元测试。
 
 参考：GB/T 35634-2017《基于地理信息服务的智能导航地理编码规范》及公开的
@@ -140,6 +142,8 @@ def gcj02_to_wgs84(lon: float, lat: float) -> Coordinate:
 def gcj02_to_bd09(lon: float, lat: float) -> Coordinate:
     """GCJ-02 坐标转 BD-09 坐标。
 
+    中国境外坐标不做偏移，直接原样返回（与 :func:`wgs84_to_gcj02` 保持一致）。
+
     Args:
         lon: GCJ-02 经度。
         lat: GCJ-02 纬度。
@@ -147,6 +151,8 @@ def gcj02_to_bd09(lon: float, lat: float) -> Coordinate:
     Returns:
         BD-09 坐标 ``(lon, lat)``。
     """
+    if out_of_china(lon, lat):
+        return lon, lat
     z = math.hypot(lon, lat) + 0.00002 * math.sin(lat * _X_PI)
     theta = math.atan2(lat, lon) + 0.000003 * math.cos(lon * _X_PI)
     return z * math.cos(theta) + 0.0065, z * math.sin(theta) + 0.006
@@ -155,6 +161,9 @@ def gcj02_to_bd09(lon: float, lat: float) -> Coordinate:
 def bd09_to_gcj02(lon: float, lat: float) -> Coordinate:
     """BD-09 坐标转 GCJ-02 坐标。
 
+    中国境外坐标不做偏移，直接原样返回（与 :func:`gcj02_to_wgs84` 保持一致），
+    避免对境外坐标施加约 1 公里的无效 BD-09 偏移。
+
     Args:
         lon: BD-09 经度。
         lat: BD-09 纬度。
@@ -162,6 +171,8 @@ def bd09_to_gcj02(lon: float, lat: float) -> Coordinate:
     Returns:
         GCJ-02 坐标 ``(lon, lat)``。
     """
+    if out_of_china(lon, lat):
+        return lon, lat
     x = lon - 0.0065
     y = lat - 0.006
     z = math.hypot(x, y) - 0.00002 * math.sin(y * _X_PI)
@@ -171,6 +182,8 @@ def bd09_to_gcj02(lon: float, lat: float) -> Coordinate:
 
 def wgs84_to_bd09(lon: float, lat: float) -> Coordinate:
     """WGS84 坐标转 BD-09 坐标（经 GCJ-02 中转）。
+
+    中国境外坐标不做偏移，直接原样返回（与 :func:`bd09_to_wgs84` 互为镜像）。
 
     Args:
         lon: WGS84 经度。
@@ -185,6 +198,8 @@ def wgs84_to_bd09(lon: float, lat: float) -> Coordinate:
 
 def bd09_to_wgs84(lon: float, lat: float) -> Coordinate:
     """BD-09 坐标转 WGS84 坐标（经 GCJ-02 中转）。
+
+    中国境外坐标不做偏移，直接原样返回（与 :func:`wgs84_to_bd09` 互为镜像）。
 
     Args:
         lon: BD-09 经度。

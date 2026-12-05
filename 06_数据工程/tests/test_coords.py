@@ -96,6 +96,39 @@ def test_out_of_china_not_shifted() -> None:
     assert gcj02_to_wgs84(*NEW_YORK) == NEW_YORK
 
 
+@pytest.mark.parametrize(
+    "point",
+    [NEW_YORK, (-0.1276, 51.5072), (139.6917, 35.6895)],
+    ids=["new_york", "london", "tokyo"],
+)
+def test_out_of_china_bd09_layer_not_shifted(point) -> None:
+    """BD-09 层的四个转换函数对境外坐标一律原样返回（缺陷 D-002 回归）。"""
+    assert bd09_to_gcj02(*point) == point
+    assert gcj02_to_bd09(*point) == point
+    assert bd09_to_wgs84(*point) == point
+    assert wgs84_to_bd09(*point) == point
+
+
+@pytest.mark.parametrize(
+    "point",
+    [NEW_YORK, (-0.1276, 51.5072), (139.6917, 35.6895)],
+    ids=["new_york", "london", "tokyo"],
+)
+def test_out_of_china_bd09_round_trip_is_identity(point) -> None:
+    """境外坐标 WGS84 ↔ BD-09 往返原样返回（两个方向对称）。"""
+    assert bd09_to_wgs84(*wgs84_to_bd09(*point)) == point
+    assert wgs84_to_bd09(*bd09_to_wgs84(*point)) == point
+
+
+def test_out_of_china_guard_does_not_affect_in_china() -> None:
+    """境外保护不得影响境内坐标的偏移行为（回归防护）。"""
+    # 境内：WGS84 -> BD-09 仍有可见偏移（数百米量级）
+    in_china_shift = haversine_distance_m(*SHANGHAI, *gcj02_to_bd09(*wgs84_to_gcj02(*SHANGHAI)))
+    assert 10 < in_china_shift < 2000
+    # 境外：完全原样
+    assert gcj02_to_bd09(*NEW_YORK) == NEW_YORK
+
+
 def test_haversine_distance_zero_and_known() -> None:
     """大圆距离：同点为 0；1 度纬度约 111km。"""
     assert haversine_distance_m(*SHANGHAI, *SHANGHAI) == pytest.approx(0.0, abs=1e-6)
