@@ -50,28 +50,34 @@
 
 | 指标 | 实测值 | 说明 |
 |---|---|---|
-| 用例总数 | **251** | pytest 收集（Cypress 另计：3 个规格文件 / 17 个用例） |
-| 通过（passed） | **94** | 立即可执行的用例（连续两轮实测一致） |
-| 跳过（skipped） | **157** | 依赖后端在线（8080 未启动），已标注「待环境就绪后执行」 |
+| 用例总数 | **268** | pytest 收集（Cypress 另计：3 个规格文件 / 17 个用例） |
+| 通过（passed） | **97** | 当前环境立即可执行的用例；AI 服务 :8000 在线，隔离测试库由 Docker + Flyway 自动 provision，**数据库断言真实执行**（非跳过） |
+| 跳过（skipped） | **171** | 后端 8080 未启动 **167** + AI 降级场景未配置 **2** + 后端日志场景未配置 **2** |
 | 预期失败（xfailed） | **0** | D-001 / D-002 已由 A3 / A4 修复，严格 xfail 标记随之移除 |
 | 失败（failed） | **0** | — |
-| 验收用例覆盖率 | **100.0%**（72/72） | 合同「测试用例覆盖率 100%」口径 |
+| 验收用例覆盖率 | **100.0%**（87/87） | 合同「测试用例覆盖率 100%」口径 |
 | 评审问题覆盖率 | **100.0%**（23/23） | 问题 10 / 11 / 12 / 13 / 14 / 15 |
-| 契约字段覆盖率 | **100.0%**（70/70） | 冻结契约逐字段断言 |
+| 契约字段覆盖率 | **100.0%**（79/79） | 冻结契约逐字段断言 |
 
-**A/B 实测（Track 1，合成数据）**：规则基线 MAE 7.69 vs 模型基线 MAE 3.05，
-ΔMAE −4.64，Bootstrap 95% CI [−5.04, −4.26]（不含 0），Wilcoxon p ≈ 0；
-**Top-10 候选重合度 0.00** —— 两套方案推荐的点位完全不重叠。
-判定：`statistically_significant_below_practical_threshold`（未达预注册的 5 分实用门槛，待 Chief 裁决）。
+**A/B 实测（Track 1，合成数据 · 已按修正后 harness 重跑）**：规则基线 MAE **7.6899** vs 模型基线 MAE **3.0471**，
+ΔMAE **−4.6428**，Bootstrap 95% CI [−5.0379, −4.2622]（不含 0），Wilcoxon p < 0.001；
+Top-10 候选重合度 **0.00（事前登记基线）→ 0.10（修正版基线）**，两臂 Spearman 由 0.7532 升至 0.9133，
+Top-50 / Top-100 / Top-200 重合度 0.38 / 0.66 / 0.815 —— 分歧集中在最高十分位，属真实分歧。
 
-> **待复核（2026-12-05）**：`Top-10 候选重合度 0.00` 的根因是规则基线用**硬截断**饱和，
-> 在 `competition` 维度产生 258 组并列，使排序类指标失真。`ab/run_ab_test.py` 的 harness 修正
-> （严格单调饱和基线 `_soft_saturate`）正在并行落地，修正后须**重跑 A/B 并刷新** `reports/ab/ab_report.*`；
-> 本节数字以重跑结果为准，判定口径（ΔMAE 95% CI 不含 0、未达 5 分实用门槛）不变。
+**双结论（分列）**：结论一 · MAE 门槛 → `statistically_significant_below_practical_threshold`
+（|ΔMAE| 4.6428 < 事前登记的 5 分实用门槛，差 0.3572 分）→ **总判定 inconclusive，不宣布模型胜出**；
+结论二 · Top-10 重合度 → `separate_metric_not_pre_registered`，**独立指标，不参与胜负判定**。
 
-**当前未关闭缺陷 3 个**：D-004（致命 · 登录字段名不一致 · **阻断验收**）、
-D-003（严重 · 3002 不可实现 · **阻断验收** · 待决策）、D-005（轻微 · 前端维度渲染顺序）。
-**本轮关闭 2 个**：D-001（A3 `d4ddb05`，模型版本号收敛为唯一来源）、D-002（A4 `1d5d5ac`，境外坐标偏移）。
+> **harness 修订已留痕（2026-12-05，来源提交 `4ecc5ce`）**：事前登记的规则基线用**硬截断**饱和，
+> 基线臂 `competition` 维度仅 124/600 唯一值、43% 并列得 0 分，污染 Top-K 排序指标 ——
+> 属 harness 缺陷而非指标挑选。修正为严格单调递增基线后重跑，**门槛未调整、指标未更换、结论未变**；
+> 旧值 0.00 与新值 0.10 **并列保留**（0.00 是已对外汇报过的数字）。
+> 完整修订记录见 `docs/accuracy-ab-plan.md` 第五节（含 5.0 修订记录表）。
+
+**当前未关闭缺陷 4 个**：D-004（致命 · 登录字段名不一致 · **阻断验收** · 前端已修待验证）、
+D-003（严重 · 3002 · **部分关闭**：角色型已落地、资源级归属按裁决本期不交付）、
+D-005（轻微 · 前端维度渲染顺序 · 待验证）、D-006（一般 · 保存弹层被候选表格遮挡 · 待验证）。
+**累计关闭 2 个**：D-001（A3 `d4ddb05`，模型版本号收敛为唯一来源）、D-002（A4 `1d5d5ac`，境外坐标偏移；第三轮已做事实更正）。
 详见 `docs/defect-log.md`。
 
 ---
@@ -122,6 +128,15 @@ python3 -m pytest --cov=. --cov-report=xml:reports/coverage/coverage.xml -q
 cd e2e && npm install && npx cypress run
 ```
 
+### CI 两层入口（2026-12-05 Chief 裁决）
+
+| 层 | 用例集合 | 触发 | 关键守卫 |
+|---|---|---|---|
+| 第 1 层 · 必跑 | `-m "contract or security"` | 每次 push / PR | 后端未起 → **skip 不 fail**；隔离库不可创建 → **skip 不 fail**；不执行 performance |
+| 第 2 层 · 里程碑前 | `integration/` + `regression/` + `performance/` + `e2e/` | `workflow_dispatch` + main 合并前 | CI 内自起全栈（`docker-compose.full.yml`）；`status=invalid` → fail 且不得引用其指标 |
+
+> 完整清单与守卫条件见 `docs/test-plan.md` 第十节。
+
 ### 端点与环境变量
 
 | 变量 | 默认值 | 说明 |
@@ -129,10 +144,17 @@ cd e2e && npm install && npx cypress run
 | `AISS_BASE_URL` | `http://localhost:8080` | 后端服务地址 |
 | `AISS_AI_URL` | `http://localhost:8000` | AI 评分服务地址 |
 | `AISS_WEB_URL` | `http://localhost:5173` | 前端 dev server（Cypress） |
-| `AISS_DB_HOST` / `AISS_DB_PORT` | `127.0.0.1` / `55432` | 本地 PostGIS |
-| `AISS_DB_NAME` / `AISS_DB_USER` / `AISS_DB_PASSWORD` | `aisspro_qa_test` / `postgres` / `dev_only_change_me` | **隔离测试库**（QA 自建，与开发库 `aisspro` 分离） |
+| `AISS_DB_HOST` / `AISS_DB_PORT` | `127.0.0.1` / **自动发现** | 本地 PostGIS（端口由 Docker 探测，见下） |
+| `AISS_DB_NAME` / `AISS_DB_USER` / `AISS_DB_PASSWORD` | `aisspro_qa_test` / 自动发现 / 自动发现 | **隔离测试库**（QA 自建，与开发库 `aisspro` 分离） |
 | `AISS_JWT_SECRET` | 测试专用密钥（≥32 字节） | 仅本地测试使用 |
 | `AISS_TEST_USER` / `AISS_TEST_PASSWORD` | 测试账号 | 登录集成测试 |
+| `AISS_TEST_ADMIN_USER` / `AISS_TEST_ADMIN_PASSWORD` | `qa_admin` / `Qa@Test2026a` | **ADMIN 角色**账号（D-003 角色鉴权、删除接口用例） |
+
+> **数据库参数自动发现**：PostGIS 容器由 @DataEngineer 维护，**容器名与宿主端口会随重建而变化**
+> （实测出现过 `aisspro-postgis` @ 55432 → `aisspro-postgis-1` @ 5432 → 临时 `aisspro-data-test-postgis` @ 55433）。
+> 把端口写死会让隔离库用例整片 error —— 那是**环境漂移**而非产品缺陷。
+> 因此 `qa_env.py` 默认从 Docker 探测容器名 / 宿主端口 / 账号 / 口令，探测失败才回退到内置值；
+> 显式设置环境变量始终优先。
 
 > 未启动的服务不会被伪造为「通过」：相关用例标记为 `skip`，跳过原因写明「待环境就绪后执行」。
 
@@ -223,3 +245,12 @@ cd e2e && npm install && npx cypress run
 - 新增用例目录时，**同步在同目录补 `.gitignore`**，禁止运行产物进入索引；
 - 提交前自查本目录内有无 `screenshots/` `videos/` `node_modules/` `.pytest_cache/` `__pycache__/` 残留；
 - 需要留证时用文本（Markdown / JSON / 日志摘要），二进制一律只留本地。
+
+### 8.3 A/B harness 修订来源（留痕）
+
+| 项 | 内容 |
+|---|---|
+| 修订提交 | **`4ecc5ce`**（文件 `ab/run_ab_test.py`）：规则基线饱和函数由硬截断改为严格单调递增 |
+| 修订原因 | 基线臂 `competition` 维度 124/600 唯一值、43% 并列得 0 分，污染 Top-K 排序指标 —— harness 缺陷，非指标挑选 |
+| 归属 | 该提交由 A3 会话产生，但**文件在 A5 专属目录**；按「目录归属看文件在谁的专属目录」的团队规则，**内容保留、归属权退回 A5**，后续修改以 A5 名义提交 |
+| 留痕 | 完整修订记录见 `docs/accuracy-ab-plan.md` 第五节（含 5.0 修订记录表）；Top-10 重合度**新旧值并列保留**（0.00 事前登记基线 / 0.10 修正版基线），门槛与判定口径均未调整 |

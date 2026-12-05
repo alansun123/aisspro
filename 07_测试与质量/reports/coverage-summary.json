@@ -1,9 +1,9 @@
 {
   "acceptance_case_coverage": {
-    "paths_total": 17,
-    "paths_fully_covered": 17,
-    "cases_total": 72,
-    "cases_covered": 72,
+    "paths_total": 21,
+    "paths_fully_covered": 21,
+    "cases_total": 87,
+    "cases_covered": 87,
     "rate": 1.0,
     "detail": [
       {
@@ -114,8 +114,8 @@
       {
         "id": "AC-16",
         "desc": "坐标纠偏 WGS84 / GCJ-02 / BD-09 互转正确",
-        "total": 4,
-        "covered": 4,
+        "total": 6,
+        "covered": 6,
         "missing": []
       },
       {
@@ -123,6 +123,34 @@
         "desc": "响应 data_source 如实标注 FIXTURE / LIVE，合成数据不得标 LIVE",
         "total": 5,
         "covered": 5,
+        "missing": []
+      },
+      {
+        "id": "AC-18",
+        "desc": "方案列表接口 GET /api/v1/locations：分页 + 元素内嵌最近一次评分 latest_score（切片范围内补齐）",
+        "total": 3,
+        "covered": 3,
+        "missing": []
+      },
+      {
+        "id": "AC-19",
+        "desc": "方案删除接口 DELETE /api/v1/locations/{id}：逻辑删除（is_deleted=true），返回删除前快照（切片范围内补齐）",
+        "total": 3,
+        "covered": 3,
+        "missing": []
+      },
+      {
+        "id": "AC-20",
+        "desc": "角色型越权返回 3002：USER 调用 ADMIN-only 操作 → 403 / ErrorCode.FORBIDDEN（D-003 裁决方案 B）",
+        "total": 3,
+        "covered": 3,
+        "missing": []
+      },
+      {
+        "id": "AC-21",
+        "desc": "保存方案只接受冻结的 9 字段内属性，评估上下文从 location_scores 读",
+        "total": 4,
+        "covered": 4,
         "missing": []
       }
     ]
@@ -197,10 +225,16 @@
     ]
   },
   "contract_field_coverage": {
-    "fields_total": 70,
-    "fields_covered": 70,
+    "fields_total": 79,
+    "fields_covered": 79,
     "rate": 1.0,
     "detail": [
+      {
+        "group": "接口2b.方案详情与列表元素",
+        "total": 9,
+        "covered": 9,
+        "missing": []
+      },
       {
         "group": "接口1.请求",
         "total": 6,
@@ -270,11 +304,11 @@
     ]
   },
   "execution_summary": {
-    "passed": 94,
-    "skipped": 157,
+    "passed": 97,
+    "skipped": 171,
     "xfailed": 0,
     "failed": 0,
     "error": 0,
-    "total": 251
+    "total": 268
   }
 }

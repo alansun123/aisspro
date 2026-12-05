@@ -134,6 +134,36 @@ def bearer(token: str) -> Dict[str, str]:
     return {"Authorization": f"Bearer {token}"}
 
 
+def login_with_roles(client, username: str, password: str) -> Dict[str, Any]:
+    """登录并取回令牌与角色声明（D-003 裁决方案 B：JWT ``roles`` 声明）。
+
+    后端在登录响应 ``data`` 中同时下发 ``token`` 与 ``roles``（``ADMIN`` / ``USER``），
+    角色是 3002 角色鉴权断言的前提。
+
+    Args:
+        client: 后端 HTTP 客户端。
+        username: 账号。
+        password: 口令。
+
+    Returns:
+        含 ``ok`` / ``token`` / ``roles`` / ``status_code`` 的字典；
+        登录失败时 ``ok`` 为 ``False`` 且 ``token`` 为 ``None``。
+    """
+    response = client.post("/api/v1/auth/login", json=login_payload(username, password))
+    if response.status_code != 200:
+        return {"ok": False, "token": None, "roles": [], "status_code": response.status_code}
+    try:
+        data = response.json().get("data") or {}
+    except ValueError:
+        return {"ok": False, "token": None, "roles": [], "status_code": response.status_code}
+    return {
+        "ok": True,
+        "token": data.get("token"),
+        "roles": list(data.get("roles") or []),
+        "status_code": response.status_code,
+    }
+
+
 #: 安全用例要覆盖的非法令牌集合
 INVALID_TOKENS = {
     "missing": None,

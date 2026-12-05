@@ -177,6 +177,8 @@
         "contract/test_coords_transform.py::test_wgs84_to_gcj02_matches_third_party_reference",
         "contract/test_coords_transform.py::test_wgs84_gcj02_round_trip_returns_original",
         "contract/test_coords_transform.py::test_wgs84_bd09_round_trip_returns_original",
+        "contract/test_coords_transform.py::test_out_of_china_bd09_to_wgs84_is_not_offset",
+        "contract/test_coords_transform.py::test_out_of_china_all_four_directions_are_not_offset",
         "contract/test_coords_transform.py::test_database_stores_wgs84_consistently"
       ]
     },
@@ -190,6 +192,47 @@
         "integration/test_data_source_contract.py::test_evaluate_without_live_credentials_reports_fixture",
         "contract/test_data_consistency.py::test_data_source_mapping_function_marks_fixture_and_live",
         "contract/test_data_consistency.py::test_synthetic_data_is_marked_in_fixture_manifest"
+      ]
+    },
+    {
+      "id": "AC-18",
+      "slice": "方案列表",
+      "desc": "方案列表接口 GET /api/v1/locations：分页 + 元素内嵌最近一次评分 latest_score（切片范围内补齐）",
+      "tests": [
+        "integration/test_location_crud.py::test_list_locations_returns_paged_result_with_latest_score",
+        "integration/test_location_crud.py::test_list_locations_supports_pagination_and_excludes_soft_deleted",
+        "integration/test_location_crud.py::test_get_location_by_id_returns_detail_with_latest_score"
+      ]
+    },
+    {
+      "id": "AC-19",
+      "slice": "方案删除",
+      "desc": "方案删除接口 DELETE /api/v1/locations/{id}：逻辑删除（is_deleted=true），返回删除前快照（切片范围内补齐）",
+      "tests": [
+        "integration/test_location_crud.py::test_delete_location_by_admin_returns_snapshot",
+        "integration/test_location_crud.py::test_delete_location_is_logically_deleted_not_physically_removed",
+        "integration/test_location_crud.py::test_delete_location_returns_404_when_not_found"
+      ]
+    },
+    {
+      "id": "AC-20",
+      "slice": "越权",
+      "desc": "角色型越权返回 3002：USER 调用 ADMIN-only 操作 → 403 / ErrorCode.FORBIDDEN（D-003 裁决方案 B）",
+      "tests": [
+        "security/test_access_control.py::test_user_role_calling_admin_only_operation_returns_3002",
+        "security/test_access_control.py::test_admin_role_calling_admin_only_operation_is_allowed",
+        "security/test_access_control.py::test_login_response_declares_roles_claim"
+      ]
+    },
+    {
+      "id": "AC-21",
+      "slice": "方案保存",
+      "desc": "保存方案只接受冻结的 9 字段内属性，评估上下文从 location_scores 读",
+      "tests": [
+        "integration/test_location_crud.py::test_create_location_returns_id_and_frozen_fields",
+        "integration/test_location_crud.py::test_create_location_accepts_only_frozen_user_fields",
+        "integration/test_location_crud.py::test_location_detail_field_set_matches_frozen_contract",
+        "integration/test_location_crud.py::test_create_location_rejects_brand_type_outside_enum"
       ]
     }
   ],
@@ -279,6 +322,17 @@
     }
   ],
   "contract_fields": {
+    "接口2b.方案详情与列表元素": [
+      "id",
+      "name",
+      "longitude",
+      "latitude",
+      "brand_type",
+      "budget_per_sqm",
+      "created_at",
+      "updated_at",
+      "latest_score"
+    ],
     "接口1.请求": [
       "brand_type",
       "longitude",

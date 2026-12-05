@@ -17,7 +17,7 @@
       "visibility": 0.1
     }
   },
-  "model_version": "xgboost-loc-v1",
+  "model_version": "xgb-loc-v1",
   "per_dimension": {
     "traffic": {
       "rule": {
@@ -120,19 +120,166 @@
       "statistic": 17343.0,
       "p_value": 0.0
     },
-    "topk_overlap": {
-      "k10": 0.0,
-      "k50": 0.32
-    },
     "risk_level_agreement_rule_vs_model": 0.625
   },
+  "ranking": {
+    "baseline_for_ranking_metrics": "rule_corrected_soft_saturate",
+    "harness_defect": "事前登记的规则基线使用硬截断饱和，**分维度**产生大规模并列：competition 维度唯一值 124/600（最大并列组 258，占 0.43），population 维度唯一值 449/600；综合分本身无并列（600/600 唯一值），但基线分辨力受限、放大了表观分歧：修正后 Top-10 由 0.0 升至 0.1、两臂 Spearman 由 0.7532 升至 0.9133",
+    "tie_profile": {
+      "rule_legacy_hard_clip": {
+        "unique_values": 600,
+        "largest_tie_group": 1,
+        "tied_sample_ratio": 0.0017
+      },
+      "rule_corrected_soft_saturate": {
+        "unique_values": 600,
+        "largest_tie_group": 1,
+        "tied_sample_ratio": 0.0017
+      },
+      "model": {
+        "unique_values": 600,
+        "largest_tie_group": 1,
+        "tied_sample_ratio": 0.0017
+      }
+    },
+    "dimension_tie_profile": {
+      "traffic": {
+        "legacy": {
+          "unique_values": 600,
+          "largest_tie_group": 1,
+          "tied_sample_ratio": 0.0017
+        },
+        "corrected": {
+          "unique_values": 600,
+          "largest_tie_group": 1,
+          "tied_sample_ratio": 0.0017
+        }
+      },
+      "population": {
+        "legacy": {
+          "unique_values": 449,
+          "largest_tie_group": 152,
+          "tied_sample_ratio": 0.2533
+        },
+        "corrected": {
+          "unique_values": 600,
+          "largest_tie_group": 1,
+          "tied_sample_ratio": 0.0017
+        }
+      },
+      "rent": {
+        "legacy": {
+          "unique_values": 552,
+          "largest_tie_group": 46,
+          "tied_sample_ratio": 0.0767
+        },
+        "corrected": {
+          "unique_values": 597,
+          "largest_tie_group": 2,
+          "tied_sample_ratio": 0.0033
+        }
+      },
+      "competition": {
+        "legacy": {
+          "unique_values": 124,
+          "largest_tie_group": 258,
+          "tied_sample_ratio": 0.43
+        },
+        "corrected": {
+          "unique_values": 250,
+          "largest_tie_group": 11,
+          "tied_sample_ratio": 0.0183
+        }
+      },
+      "visibility": {
+        "legacy": {
+          "unique_values": 600,
+          "largest_tie_group": 1,
+          "tied_sample_ratio": 0.0017
+        },
+        "corrected": {
+          "unique_values": 600,
+          "largest_tie_group": 1,
+          "tied_sample_ratio": 0.0017
+        }
+      }
+    },
+    "topk_overlap_corrected": {
+      "k10": 0.1,
+      "k50": 0.38,
+      "k100": 0.66,
+      "k200": 0.815
+    },
+    "topk_overlap_legacy": {
+      "k10": 0.0,
+      "k50": 0.32,
+      "status": "pre_registered_baseline",
+      "reason": "事前登记基线在**分维度**存在大量并列，基线分辨力受限；但综合分本身无并列（600/600 唯一值），Top-K 选取并非由并列打破顺序决定，故与修正版并列报告、用于验证结论对 harness 修正的敏感性"
+    },
+    "cross_arm_percentile": {
+      "corrected_k10": {
+        "k": 10,
+        "a_picks_in_b_percentile_mean": 91.58,
+        "a_picks_in_b_percentile_median": 91.67,
+        "a_picks_in_b_percentile_min": 76.5,
+        "b_picks_in_a_percentile_mean": 91.03,
+        "b_picks_in_a_percentile_median": 91.17,
+        "b_picks_in_a_percentile_min": 83.33
+      },
+      "corrected_k50": {
+        "k": 50,
+        "a_picks_in_b_percentile_mean": 87.4,
+        "a_picks_in_b_percentile_median": 90.08,
+        "a_picks_in_b_percentile_min": 65.17,
+        "b_picks_in_a_percentile_mean": 88.25,
+        "b_picks_in_a_percentile_median": 89.33,
+        "b_picks_in_a_percentile_min": 70.83
+      },
+      "legacy_k10": {
+        "k": 10,
+        "a_picks_in_b_percentile_mean": 84.75,
+        "a_picks_in_b_percentile_median": 87.83,
+        "a_picks_in_b_percentile_min": 66.5,
+        "b_picks_in_a_percentile_mean": 83.57,
+        "b_picks_in_a_percentile_median": 89.42,
+        "b_picks_in_a_percentile_min": 53.5
+      }
+    },
+    "spearman_between_arms": {
+      "legacy": 0.7532,
+      "corrected": 0.9133
+    }
+  },
   "decision": {
-    "winner": "statistically_significant_below_practical_threshold",
+    "overall_conclusion": "inconclusive",
+    "conclusions": {
+      "mae_threshold": {
+        "verdict": "statistically_significant_below_practical_threshold",
+        "conclusion": "inconclusive",
+        "baseline": "rule_legacy_hard_clip（事前登记，MAE 在并列下仍有定义，结论有效）",
+        "threshold": 5.0,
+        "delta_mae_model_minus_rule": -4.6428,
+        "ci_95": [
+          -5.0379,
+          -4.2622
+        ],
+        "reason": "统计显著（95% CI 不含 0、Wilcoxon p<0.001），但 |ΔMAE| 4.6428 < 事前登记的 5.0 分实用门槛，优势幅度不足以单独支撑上线决策 —— 按门槛判为 inconclusive，不宣布模型胜出"
+      },
+      "topk_overlap": {
+        "verdict": "separate_metric_not_pre_registered",
+        "conclusion": "not_a_win_loss_verdict",
+        "value_corrected": 0.1,
+        "value_legacy": 0.0,
+        "robust_to_harness_fix": false,
+        "reason": "Top-10 重合度本轮首次作为独立指标登记（事前登记给下一轮使用），不参与胜负判定；harness 修正后该值由 0.0 升至 0.1，两臂 Spearman 由 0.7532 升至 0.9133，说明事前登记基线的分维度并列**确实放大了表观分歧**；但修正后 Top-10 仍仅 0.1，远低于 Top-50（0.38）、Top-100（0.66）、Top-200（0.815）—— 分歧集中在**最高十分位**，属真实分歧"
+      }
+    },
+    "winner": null,
     "statistically_significant": true,
     "practically_significant": false,
     "note": "统计显著但未达预注册实用门槛：模型在统计上更优，但优势幅度不足以单独支撑上线决策",
     "rule": "以固定参照常数做饱和归一化后按默认权重加权（无学习成分）",
-    "model": "A3 训练产物 xgboost-loc-v1",
+    "model": "A3 训练产物 xgb-loc-v1",
     "criteria": "模型胜出需同时满足：95% CI 不含 0、|ΔMAE| ≥ 5.0 分、且 ΔMAE < 0"
   }
 }

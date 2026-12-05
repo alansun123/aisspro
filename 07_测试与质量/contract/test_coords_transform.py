@@ -131,6 +131,28 @@ def test_out_of_china_bd09_to_wgs84_is_not_offset() -> None:
     assert bd09_to_wgs84(*NEW_YORK) == NEW_YORK
 
 
+@pytest.mark.parametrize(
+    "point",
+    [NEW_YORK, (-0.1276, 51.5072), (139.6917, 35.6895)],
+    ids=["new_york", "london", "tokyo"],
+)
+def test_out_of_china_all_four_directions_are_not_offset(point) -> None:
+    """断言：境外坐标在**全部四个**转换方向上都原样返回。
+
+    2026-12-05 事实更正暴露的用例缺口：修复前仅 ``bd09_to_wgs84`` 一个方向被单独断言，
+    ``wgs84_to_bd09`` 方向**没有专门断言** —— 这正是 QA 最初把「两个方向都偏移」
+    误记成「只有一个方向偏移」的原因。修复落点在 BD-09 层的一对底层函数
+    （``gcj02_to_bd09`` / ``bd09_to_gcj02``），四个方向必须一起验。
+
+    Args:
+        point: 境外 WGS84 坐标。
+    """
+    assert wgs84_to_gcj02(*point) == point
+    assert gcj02_to_wgs84(*point) == point
+    assert wgs84_to_bd09(*point) == point
+    assert bd09_to_wgs84(*point) == point
+
+
 def test_haversine_distance_matches_known_separation() -> None:
     """断言：大圆距离与已知间距一致（天安门—上海人民广场约 1067 公里）。"""
     distance = haversine_distance_m(*TIANANMEN, *SHANGHAI)

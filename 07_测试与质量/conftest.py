@@ -26,6 +26,8 @@ from typing import Any, Dict, Iterator, Optional
 import pytest
 
 from qa_env import (
+    ADMIN_PASSWORD,
+    ADMIN_USERNAME,
     AI_PROJECT_DIR,
     AI_SRC_DIR,
     AI_URL,
@@ -188,6 +190,71 @@ def auth_token(backend_live: bool, backend_client) -> str:
 def auth_headers(auth_token: str) -> Dict[str, str]:
     """带 JWT 的请求头。"""
     return {"Authorization": f"Bearer {auth_token}"}
+
+
+# ---------------------------------------------------------------------------
+# 角色化账号（D-003 裁决方案 B：JWT roles 声明 + @PreAuthorize）
+# ---------------------------------------------------------------------------
+@pytest.fixture(scope="session")
+def account_login(backend_client) -> Dict[str, Any]:
+    """主测试账号的登录结果（含 token 与角色声明）。
+
+    产出:
+        ``{"token": str, "roles": list[str]}``。
+    """
+    from factories.auth_factory import login_with_roles
+
+    result = login_with_roles(backend_client, TEST_USERNAME, TEST_PASSWORD)
+    if not result["ok"]:
+        pytest.skip(
+            f"待环境就绪后执行：登录未成功（HTTP {result['status_code']}），"
+            f"请配置后端 AUTH_USERS（账号 {TEST_USERNAME}）"
+        )
+    return result
+
+
+@pytest.fixture(scope="session")
+def admin_account(backend_client) -> Dict[str, Any]:
+    """ADMIN 角色账号的登录结果。
+
+    后端未为 ``AISS_TEST_ADMIN_USER`` 授予 ADMIN 角色时跳过（写明原因，不伪造通过）。
+    """
+    from factories.auth_factory import login_with_roles
+
+    result = login_with_roles(backend_client, ADMIN_USERNAME, ADMIN_PASSWORD)
+    if not result["ok"]:
+        pytest.skip(
+            f"待环境就绪后执行：ADMIN 测试账号不可用（HTTP {result['status_code']}），"
+            f"请在后端 AUTH_USERS 中配置 {ADMIN_USERNAME}:<bcrypt>:ADMIN"
+        )
+    if "ADMIN" not in result["roles"]:
+        pytest.skip(
+            f"待环境就绪后执行：账号 {ADMIN_USERNAME} 未被授予 ADMIN 角色"
+            f"（实际 roles={result['roles']}）"
+        )
+    return result
+
+
+@pytest.fixture(scope="session")
+def user_account(backend_client) -> Dict[str, Any]:
+    """USER 角色账号的登录结果（角色型 3002 断言的前提）。
+
+    依次尝试主测试账号与第二测试账号；两者都不是 USER 角色时跳过。
+    """
+    from factories.auth_factory import login_with_roles
+
+    for username, password in (
+        (TEST_USERNAME, TEST_PASSWORD),
+        (SECOND_USERNAME, SECOND_PASSWORD),
+    ):
+        result = login_with_roles(backend_client, username, password)
+        if result["ok"] and "USER" in result["roles"]:
+            return result
+    pytest.skip(
+        "待环境就绪后执行：后端未下发 roles 声明，或测试账号均未配置 USER 角色"
+        "（D-003 方案 B 需在 AUTH_USERS 中为账号标注 :USER）"
+    )
+
 
 
 # ---------------------------------------------------------------------------

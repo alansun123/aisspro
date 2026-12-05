@@ -198,3 +198,35 @@ cd e2e && npx cypress run                             # 端到端
 | 13 · 数据脱敏策略 | Backend + DataEngineer | `security/test_data_masking.py` |
 | 14 · API 限流防刷 | Backend | `security/test_rate_limit.py` |
 | 15 · 日志审计（导出 / 权限变更） | Backend | `security/test_audit_log.py` |
+
+---
+
+## 十、CI 分层执行口径（2026-12-05 Chief 裁决：qa-test Job 分两层）
+
+> 原则：**「因后端未起而 skip」与「真失败」必须显式区分**；第 1 层不依赖后端运行态，**不得因后端未起而红**。
+
+### 10.1 第 1 层 · CI 必跑（每次 push / PR 必跑）
+
+| 项 | 内容 |
+|---|---|
+| 用例集合 | `contract/` + `security/`（`-m "contract or security"`），含契约字段与数据一致性断言 |
+| 前置依赖 | **仅** PostgreSQL 15 + PostGIS（隔离测试库 `aisspro_qa_test`）与 AI 服务 :8000（可选）；**不依赖后端 8080 运行态** |
+| 守卫条件 1 | 后端不可达 → 用例 **skip**（原因写明「待环境就绪后执行：后端未启动」），**禁止 fail** |
+| 守卫条件 2 | 隔离测试库不可创建 → **skip**（原因写明「无法创建隔离测试库 aisspro_qa_test」），**禁止 fail** |
+| 守卫条件 3 | 第 1 层**不执行** `performance/` 用例（`-m "not perf"`），`status=invalid` 守卫只在第 2 层生效 |
+| 守卫条件 4 | 跳过数量须与「环境缺项清单」一致，异常增减须人工确认后方可放行 |
+| 通过判据 | **failed = 0**，且 skip 原因全部可归入上述缺项 |
+| 当前实测 | `95 passed / 75 skipped / 0 failed`（后端 8080 未启动；隔离测试库已能自动 provision，数据库断言真实执行）—— 第 1 层**不受环境阻塞影响** |
+
+### 10.2 第 2 层 · 里程碑前跑（integration + regression + performance + e2e）
+
+| 项 | 内容 |
+|---|---|
+| 用例集合 | `integration/` + `regression/` + `performance/` + `e2e/`（Cypress 3 规格 / 17 用例） |
+| 前置依赖 | CI 内**自起**全栈：`docker-compose.full.yml` → 后端 8080（以 `POSTGRES_DB=aisspro_qa_test` 启动隔离库）+ AI 服务 :8000 + 前端 dev server 5173；**不依赖任何人的本机常驻服务** |
+| 触发时机 | `workflow_dispatch` 手动触发 + `main` 合并前（PR 合并门禁） |
+| 守卫条件 1 | 后端起不来 → 整层判定为 **blocked**（非 fail），报告写明阻塞原因，**不得记为通过** |
+| 守卫条件 2 | `performance/` 命中 `status=invalid`（全部请求失败、无成功样本）→ **fail** 并标记该次运行无效，**不得**引用其耗时/吞吐数字 |
+| 守卫条件 3 | 压测前须以隔离库启动后端，并按 `performance/scenarios.md` 调高限流阈值，避免污染开发库 `aisspro` 与误触 3003 |
+| 通过判据 | 单次评估 p95 ≤ 5 秒；并发 100 用户错误率 ≤ 1% 且 p95 ≤ 15 秒；E2E 核心流程 100% 通过；**failed = 0** |
+| 当前阻塞 | 171 条用例因后端未起（167）与 AI 降级/后端日志场景未配置（4）而 skip，**解阻塞点在第 2 层**，第 1 层不受影响 |
