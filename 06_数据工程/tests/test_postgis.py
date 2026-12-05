@@ -177,8 +177,8 @@ def test_geography_column_is_generated(loader: PostgisLoader) -> None:
             "WHERE table_name = 'pois' AND column_name = 'geom'"
         )
         row = cursor.fetchone()
-        assert row is not None
-        assert row[0] == "ALWAYS"
+    assert row is not None
+    assert row[0] == "ALWAYS"
 
 
 def test_gist_index_exists(loader: PostgisLoader) -> None:
@@ -214,6 +214,54 @@ def test_statistics_refreshed_after_load(loader: PostgisLoader) -> None:
         row = cursor.fetchone()
     assert row is not None
     assert row[0] is not None and row[0] > 0
+
+
+def test_repeated_load_does_not_bloat_table(loader: PostgisLoader, fixture_dir: Path) -> None:
+    """重复导入不得导致表与空间索引物理膨胀。
+
+    ``pois.geom`` 是 STORED 生成列，若 upsert 对内容未变的行也执行 UPDATE，
+    每次导入都会重写该列并使 GiST 索引持续膨胀；膨胀到一定程度后，
+    查询计划器会放弃空间索引改走普通索引，半径圈查询性能显著下降。
+    """
+    with loader.cursor() as cursor:
+        cursor.execute(
+            "SELECT relname, relpages FROM pg_class " "WHERE relname IN ('pois', 'idx_pois_geom')"
+        )
+        before = {row[0]: int(row[1]) for row in cursor.fetchall()}
+
+    # 连续导入两次（内容完全相同，理论上不产生任何行变更）
+    loader.load_fixtures(fixture_dir)
+    loader.load_fixtures(fixture_dir)
+
+    with loader.cursor() as cursor:
+        cursor.execute(
+            "SELECT relname, relpages FROM pg_class " "WHERE relname IN ('pois', 'idx_pois_geom')"
+        )
+        after = {row[0]: int(row[1]) for row in cursor.fetchall()}
+
+    assert set(before) == set(after) == {"pois", "idx_pois_geom"}
+    for name in ("pois", "idx_pois_geom"):
+        # 允许极小的统计波动，但不允许出现数量级膨胀
+        assert after[name] <= before[name] * 1.2, (
+            f"{name} 物理页数从 {before[name]} 膨胀到 {after[name]}，"
+            "说明重复导入重写了未变更的行"
+        )
+
+
+def test_spatial_index_still_chosen_after_repeated_load(
+    loader: PostgisLoader, fixture_dir: Path
+) -> None:
+    """多轮导入后，半径查询仍须命中 GiST 空间索引（索引未被弃用）。"""
+    loader.load_fixtures(fixture_dir)
+    loader.load_fixtures(fixture_dir)
+    with loader.cursor() as cursor:
+        cursor.execute("SET LOCAL enable_seqscan = off")
+        cursor.execute("SET LOCAL enable_bitmapscan = off")
+        cursor.execute(
+            "EXPLAIN (COSTS OFF) SELECT * FROM pois_within_3km(%s, %s)", (CENTER_LON, CENTER_LAT)
+        )
+        plan = "\n".join(row[0] for row in cursor.fetchall())
+    assert "idx_pois_geom" in plan, "查询计划器已弃用 GiST 空间索引，半径查询将退化为大范围扫描"
 
 
 def test_soft_deleted_pois_are_excluded(loader: PostgisLoader, loaded: Dict[str, int]) -> None:
