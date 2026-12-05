@@ -1,0 +1,28 @@
+# =============================================================================
+# AISSPRO 后端服务 · 本地开发 profile（仅限本机联调，严禁用于测试 / 生产环境）
+#
+# 启用方式：
+#   --spring.profiles.active=local
+#
+# 本文件中的账号为**开发演示用弱口令**（BCrypt 哈希），仅供本地起服务时使用：
+#   用户名：admin
+#   口令：Aisspro@2026
+# 生产环境必须通过环境变量注入 AUTH_USERS 与 JWT_SECRET，不使用本文件。
+# =============================================================================
+
+spring:
+  datasource:
+    password: ${POSTGRES_PASSWORD:dev_only_change_me}
+
+aisspro:
+  jwt:
+    # 仅本地使用的开发密钥（生产必须用环境变量 JWT_SECRET 覆盖）
+    secret: ${JWT_SECRET:local-dev-only-secret-key-change-me-0123456789}
+
+  auth:
+    # 用户名:BCrypt哈希 —— 口令明文绝不写入配置或仓库
+    users: ${AUTH_USERS:admin:$2a$10$VaqGntRArWWqegoshlllpOG1F9MmnMssWMiy/TuKpWcvZmI4Xa0Vm}
+
+logging:
+  level:
+    com.xiangmeng.locationsystem: DEBUG

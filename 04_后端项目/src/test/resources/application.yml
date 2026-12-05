@@ -1,0 +1,19 @@
+# =============================================================================
+# 单元测试专用配置（覆盖 application.yml 中的同名项）
+#
+# 密钥为测试专用的固定值，仅用于本机 / CI 的单元测试，不用于任何运行环境。
+# =============================================================================
+
+aisspro:
+  jwt:
+    secret: unit-test-only-jwt-secret-key-0123456789-abcdef
+    expire-minutes: 60
+    issuer: aisspro-backend
+  auth:
+    # admin / Aisspro@2026 （BCrypt 哈希）
+    users: "admin:$2a$10$VaqGntRArWWqegoshlllpOG1F9MmnMssWMiy/TuKpWcvZmI4Xa0Vm"
+
+logging:
+  level:
+    com.xiangmeng.locationsystem: WARN
+    org.springframework: WARN

@@ -1,0 +1,36 @@
+# ---------- Maven ----------
+target/
+!.mvn/wrapper/maven-wrapper.jar
+.mvn/timing.properties
+
+# ---------- 构建产物 ----------
+*.class
+*.jar
+*.war
+*.ear
+
+# ---------- 日志与覆盖率 ----------
+*.log
+logs/
+coverage/
+jacoco.exec
+
+# ---------- 环境变量与密钥（禁止提交） ----------
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
+
+# ---------- IDE ----------
+.idea/
+.vscode/
+*.iml
+.settings/
+.classpath
+.project
+.code-workspace
+
+# ---------- 操作系统 ----------
+.DS_Store
+Thumbs.db

@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!--
+    候选点位查询（A4 数据层）。
+
+    POI 半径查询直接调用 A4 的 pois_within_radius(...) 函数（看板裁决第 5 条：后端不另写 POI 空间查询）；
+    POI 计数复用 A4 的 poi_category_stats_within_radius(...) 函数；
+    租金 / 人口特征在 A4 的 rent_samples / population_density 上做最近点查询。
+-->
+<mapper namespace="com.xiangmeng.locationsystem.location.mapper.CandidateQueryMapper">
+
+    <select id="selectPoiCandidates"
+            resultType="com.xiangmeng.locationsystem.location.mapper.PoiCandidateRow">
+        SELECT id, name, category, longitude, latitude, address, source, data_source, distance_m
+        FROM pois_within_radius(
+        <choose>
+            <when test="category != null and category != ''">
+                #{longitude}, #{latitude}, #{radiusM}, #{category}, #{limit}
+            </when>
+            <otherwise>
+                #{longitude}, #{latitude}, #{radiusM}, NULL, #{limit}
+            </otherwise>
+        </choose>
+        )
+    </select>
+
+    <select id="selectCandidateFeatures"
+            resultType="com.xiangmeng.locationsystem.location.mapper.CandidateFeatures">
+        SELECT
+            (SELECT COALESCE(SUM(s.poi_count), 0)
+               FROM poi_category_stats_within_radius(#{longitude}, #{latitude}, #{poiCountRadiusM}) s
+            ) AS poi_count,
+            (SELECT rs.rent_per_sqm
+               FROM rent_samples rs
+              WHERE rs.is_deleted = false
+                AND ST_DWithin(rs.geom,
+                                ST_SetSRID(ST_MakePoint(#{longitude}, #{latitude}), 4326)::geography,
+                                #{featureRadiusM})
+              ORDER BY ST_Distance(rs.geom,
+                                   ST_SetSRID(ST_MakePoint(#{longitude}, #{latitude}), 4326)::geography) ASC
+              LIMIT 1
+            ) AS rent_per_sqm,
+            (SELECT pd.population_density
+               FROM population_density pd
+              WHERE pd.is_deleted = false
+                AND ST_DWithin(pd.geom,
+                                ST_SetSRID(ST_MakePoint(#{longitude}, #{latitude}), 4326)::geography,
+                                #{featureRadiusM})
+              ORDER BY ST_Distance(pd.geom,
+                                   ST_SetSRID(ST_MakePoint(#{longitude}, #{latitude}), 4326)::geography) ASC
+              LIMIT 1
+            ) AS population_density
+    </select>
+
+    <select id="selectMaxPoiUpdatedAt" resultType="java.time.OffsetDateTime">
+        SELECT max(updated_at) FROM pois WHERE is_deleted = false
+    </select>
+
+</mapper>

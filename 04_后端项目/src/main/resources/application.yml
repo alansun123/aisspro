@@ -1,0 +1,137 @@
+# =============================================================================
+# AISSPRO 后端服务配置（基础配置）
+#
+# 敏感配置一律走环境变量，仓库内不出现任何密钥。变量命名沿用仓库根 .env.example，
+# 后端专属变量见同目录 .env.example。
+#
+# 坐标系：全库 WGS84（与 A4 数据层一致）。
+# =============================================================================
+
+server:
+  port: ${SERVER_PORT:8080}
+  servlet:
+    encoding:
+      charset: UTF-8
+      force: true
+
+spring:
+  application:
+    name: aisspro-backend
+
+  datasource:
+    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/${POSTGRES_DB:aisspro}
+    username: ${POSTGRES_USER:aisspro}
+    password: ${POSTGRES_PASSWORD:}
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      pool-name: aisspro-cp
+      maximum-pool-size: 10
+      minimum-idle: 2
+      connection-timeout: 10000
+      idle-timeout: 300000
+      max-lifetime: 1200000
+
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: true
+    validate-on-migrate: true
+    clean-disabled: true
+
+  jackson:
+    time-zone: Asia/Shanghai
+    # 冻结契约的字段名统一为 snake_case（brand_type / total_score / model_version …）
+    property-naming-strategy: SNAKE_CASE
+    serialization:
+      write-dates-as-timestamps: false
+      fail-on-empty-beans: false
+
+  mvc:
+    problemdetails:
+      enabled: false
+
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+    default-enum-type-handler: org.apache.ibatis.type.EnumTypeHandler
+  global-config:
+    banner: false
+    db-config:
+      id-type: auto
+      logic-delete-field: isDeleted
+      logic-delete-value: true
+      logic-not-delete-value: false
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+    operations-sorter: method
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: never
+      probes:
+        enabled: true
+
+logging:
+  level:
+    root: INFO
+    com.xiangmeng.locationsystem: INFO
+    org.flywaydb: INFO
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{36} - %msg%n"
+
+# =============================================================================
+# 业务配置
+# =============================================================================
+aisspro:
+  # ---- AI 评分服务（@AIEngineer 提供，接口 2） ----
+  ai:
+    base-url: ${AI_SERVICE_URL:http://localhost:8000}
+    timeout-seconds: ${AI_SERVICE_TIMEOUT_SECONDS:30}
+    max-candidates: ${AI_CANDIDATE_LIMIT:20}
+    expected-model-version: ${MODEL_VERSION:xgb-loc-v1}
+
+  # ---- JWT 鉴权 ----
+  jwt:
+    secret: ${JWT_SECRET:}
+    expire-minutes: ${JWT_EXPIRE_MINUTES:120}
+    issuer: aisspro-backend
+
+  # ---- 登录用户（密码只存 BCrypt 哈希，绝不存明文） ----
+  # 格式：username:bcryptHash,username2:bcryptHash
+  auth:
+    users: ${AUTH_USERS:}
+
+  # ---- 接口限流（评审问题 1 / 14） ----
+  rate-limit:
+    requests-per-minute: ${RATE_LIMIT_REQUESTS_PER_MINUTE:120}
+    enabled: ${RATE_LIMIT_ENABLED:true}
+
+  # ---- 评估编排参数 ----
+  evaluation:
+    # 候选点位自身周边 POI 计数半径（AI 特征 poi_count）
+    poi-count-radius-m: 300
+    # 租金 / 人口特征的最远搜索半径
+    feature-radius-m: 3000
+    # 半径内无任何租金样本时的兜底单价（元/平方米/月，必须 > 0）
+    default-rent-per-sqm: 800
+
+  # ---- 数据查询 ----
+  data:
+    # 单次 POI 查询最多拉取的记录数（分页在内存中完成）
+    poi-max-fetch: ${POI_MAX_FETCH:2000}
+    default-page-size: 20
+    max-page-size: 100
+
+  # ---- 跨域 ----
+  cors:
+    # 逗号分隔；生产环境应收敛到具体前端域名
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:*}
