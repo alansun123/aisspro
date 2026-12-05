@@ -178,6 +178,17 @@ cd 05_AI模型项目
 * 响应中 `weight` 之和**严格等于 1.0**（最大余数法修正）；
 * `contribution = score × weight`，`total_score = Σ contribution`，数值自洽。
 
+### 枚举取值域对齐（看板 2026-12-05 冻结）
+
+| 字段 | 取值域 | 本服务实现 |
+|---|---|---|
+| `locations.brand_type` | `餐饮` `零售` `咖啡` `便利店` `服饰` `健身`（6 值） | ✅ `features.py::BRAND_CATEGORIES` 完全一致 |
+| `location_scores.risk_level` | `LOW` `MEDIUM` `HIGH`（3 值） | ✅ `scoring.py::compute_risk_level` 完全一致 |
+| `pois.category` | 8 值 | 不涉及（由 @DataEngineer 的 `GET /api/v1/data/poi` 承载） |
+
+> 看板已明确「变更原因：A3 逐业态特征系数需要真实业态分类；影响面 A4/A2/A5 三方，**A3 不改**」。
+> 本目录据此**无需改动**，枚举与冻结域逐值一致。
+
 ---
 
 ## 六、可扩展性

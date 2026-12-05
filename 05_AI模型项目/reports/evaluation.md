@@ -489,6 +489,28 @@ run1 mean R2: 0.8173 | run2 mean R2: 0.8173
 | 5 | 无模型漂移与数据分布监控 | 真实数据接入后性能衰减不可察 | V6 切片与 @DevOps 联合补齐 |
 | 6 | 业态影响在合成数据中偏弱（重要度合计 < 0.12） | 不可据此推断真实业务中业态的影响程度 | 真实数据到位后重新评估业态系数 |
 | 7 | 空间聚合依赖 @DataEngineer 的 `GET /api/v1/data/poi` | AI 侧不独立完成半径 POI 统计 | 切片链路需 @DataEngineer 先交付接口 3 |
+| 8 | 枚举取值域已对齐看板 2026-12-05 冻结裁决（`brand_type` 6 值、`risk_level` 3 值） | 无 | ✅ 本目录**无需改动**；`pois.category` 8 值由 A4/A2/A5 负责 |
+
+---
+
+## 九·一、契约一致性自检
+
+| 检查项 | 结果 |
+|---|---|
+| 响应顶层字段 | `model_version` / `scored_at` / `results` —— 与看板「接口 2」逐字段一致 ✅ |
+| `results[]` 字段 | `location_id` / `total_score` / `dimensions` / `risk_level` ✅ |
+| `dimensions[]` 字段 | `code` / `label` / `score` / `weight` / `contribution` ✅ |
+| `brand_type` 取值域 | 餐饮/零售/咖啡/便利店/服饰/健身（6 值，与看板冻结裁决一致）✅ |
+| `risk_level` 取值域 | LOW / MEDIUM / HIGH（3 值，与看板冻结裁决一致）✅ |
+| OpenAPI 规范 | `05_AI模型项目/docs/openapi.yaml`（OpenAPI 3.1.0，由代码生成）✅ |
+| 评分维度 5 项 code | traffic / population / rent / competition / visibility ✅ |
+
+> **统一响应体说明**：看板同时定义了统一响应体
+> `{"code":200,"message":"操作成功","data":{...},"timestamp":"..."}`。
+> 本服务按「接口 2｜AI 评分服务」冻结契约返回**扁平结构**（`model_version` /
+> `scored_at` / `results`），**未套统一响应体外壳** —— 统一响应体由 @Backend 在
+> 对外的接口 1（`POST /api/v1/locations/evaluate`）组装时套用。
+> 本服务的错误响应则已对齐开发规范 4.3 的 `{"code":4001,"message":...,"details":...}`。
 
 ---
 
