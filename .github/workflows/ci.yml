@@ -237,7 +237,9 @@ jobs:
             -e POSTGRES_DB=aisspro_test -e POSTGRES_USER=aisspro \
             -e POSTGRES_PASSWORD=ci_only_ephemeral_pw \
             maven:3.9-eclipse-temurin-17 \
-            mvn -B verify
+            mvn -B verify \
+              -Dsurefire.failIfNoTests=true \
+              -Dfailsafe.failIfNoTests=true
 
       - name: 数据工程集成测试
         working-directory: 06_数据工程
