@@ -51,15 +51,25 @@ class LocationServiceTest {
     }
 
     @Test
-    @DisplayName("保存新方案：插入记录并返回详情")
+    @DisplayName("保存新方案：插入记录并返回详情（含数据库生成的时间戳）")
     void save_newPlan_insertsAndReturnsDetail() {
         when(locationMapper.selectByNaturalKey(anyString(), any(), any(), anyString())).thenReturn(null);
         doAnswer(invocation -> {
             Location location = invocation.getArgument(0);
             location.setId(21L);
-            location.setCreatedAt(OffsetDateTime.parse("2026-12-05T10:00:00Z"));
             return 1;
         }).when(locationMapper).insert(any(Location.class));
+
+        Location persisted = new Location();
+        persisted.setId(21L);
+        persisted.setName("候选点位A");
+        persisted.setLongitude(121.4737D);
+        persisted.setLatitude(31.2304D);
+        persisted.setBrandType("餐饮");
+        persisted.setBudgetPerSqm(800);
+        persisted.setCreatedAt(OffsetDateTime.parse("2026-12-05T10:00:00Z"));
+        persisted.setUpdatedAt(OffsetDateTime.parse("2026-12-05T10:00:00Z"));
+        when(locationMapper.selectById(21L)).thenReturn(persisted);
 
         LocationDetailResponse detail = service.save(request());
 
@@ -71,6 +81,8 @@ class LocationServiceTest {
         assertThat(detail.getLongitude()).isEqualTo(121.4737D);
         assertThat(detail.getLatitude()).isEqualTo(31.2304D);
         assertThat(detail.getLatestScore()).isNull();
+        assertThat(detail.getCreatedAt()).isNotNull();
+        assertThat(detail.getUpdatedAt()).isNotNull();
     }
 
     @Test

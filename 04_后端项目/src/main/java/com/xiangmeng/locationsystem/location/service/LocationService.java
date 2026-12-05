@@ -79,6 +79,11 @@ public class LocationService {
                 }
                 location = concurrent;
             }
+            // 回读一次，补齐数据库生成的 created_at / updated_at
+            Location persisted = locationMapper.selectById(location.getId());
+            if (persisted != null) {
+                location = persisted;
+            }
             log.info("保存选址方案: id={} name={} brandType={}", location.getId(), location.getName(),
                     location.getBrandType());
         } else {

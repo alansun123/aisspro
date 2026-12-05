@@ -2,6 +2,7 @@ package com.xiangmeng.locationsystem.ai;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withException;
@@ -102,6 +103,35 @@ class AiScoringClientTest {
         AiScoreResponse response = client.score(candidates(), Map.of("traffic", 0.3D), "餐饮");
 
         assertThat(response.modelVersion()).isEqualTo("xgb-loc-v2");
+        assertThat(response.results()).hasSize(1);
+        server.verify();
+    }
+
+    @Test
+    @DisplayName("调用成功：请求体按接口 2 契约逐字段对齐（snake_case）")
+    void score_success_sendsContractShapedRequestBody() {
+        server.expect(requestTo(SCORE_URL))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(content().json("""
+                        {
+                          "candidates": [
+                            {
+                              "location_id": 11,
+                              "longitude": 121.4737,
+                              "latitude": 31.2304,
+                              "poi_count": 42,
+                              "rent_per_sqm": 760.0,
+                              "population_density": 18300.0
+                            }
+                          ],
+                          "weights": { "traffic": 0.3 },
+                          "brand_type": "餐饮"
+                        }
+                        """, false))
+                .andRespond(withSuccess(SUCCESS_BODY, MediaType.APPLICATION_JSON));
+
+        AiScoreResponse response = client.score(candidates(), Map.of("traffic", 0.3D), "餐饮");
+
         assertThat(response.results()).hasSize(1);
         server.verify();
     }
