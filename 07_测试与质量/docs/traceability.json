@@ -270,15 +270,15 @@
         "performance/test_performance_sla.py::test_batch_1000_poi_query_within_sla",
         "performance/test_performance_sla.py::test_batch_candidate_count_is_bounded"
       ],
-      "note": "待后端就绪后执行（当前后端未启动）",
-      "executed_note": "2026-12-05 实测执行：S1 p95 90.8ms、S1 最差 73.8ms、S2 并发 100 用户 0 错误 / p95 1913.5ms；产物见 reports/performance/*.json（S3 批量 1000 POI 待环境就绪后补跑）"
+      "note": "2026-12-05 实测执行：S1 p95 76.2ms、S1 最差 108.4ms、S2 并发 100 用户 500 请求 0 错误 / p95 1395.9ms / 吞吐 77.52 rps、S3 批量 1339 POI 查询 9.8ms + 评估 53.1ms；产物见 reports/performance/*.json。**看板硬指标「单次选址评估 ≤ 5 秒」实测通过**",
+      "executed_note": "2026-12-05 首轮实测执行（自建 QA 后端实例后）：S1 p95 90.8ms、S1 最差 73.8ms、S2 并发 100 用户 0 错误 / p95 1913.5ms；产物见 reports/performance/*.json"
     },
     {
       "id": "R12",
       "desc": "回归测试策略",
       "owner": "QA",
       "deliverable": "regression/ + docs/test-plan.md",
-      "executed": false,
+      "executed": true,
       "tests": [
         "regression/test_regression_core_flow.py::test_regression_login_evaluate_save_query_flow",
         "regression/test_regression_core_flow.py::test_regression_save_is_idempotent_by_natural_key",
@@ -286,7 +286,7 @@
         "regression/test_regression_core_flow.py::test_regression_all_brand_types_are_accepted",
         "regression/test_regression_core_flow.py::test_regression_evaluation_is_stable_across_repeats"
       ],
-      "note": "待后端就绪后执行（当前后端未启动）"
+      "note": "2026-12-05 已实测执行（登录 → 评估 → 保存 → 查询全链路回归通过）"
     },
     {
       "id": "R13",
@@ -300,21 +300,21 @@
         "security/test_data_masking.py::test_poi_service_masks_address_before_returning",
         "security/test_data_masking.py::test_no_plaintext_credential_in_production_code"
       ],
-      "note": "静态断言已实测通过；运行时脱敏断言待后端就绪后执行"
+      "note": "静态断言已实测通过；运行时脱敏断言 2026-12-05 已实测执行 —— **暴露缺陷 D-007**（MyBatis DEBUG 日志泄露未脱敏手机号 + 审计参数未落字段值），相关运行时断言当前为 xfail(strict)"
     },
     {
       "id": "R14",
       "desc": "API 限流防刷",
       "owner": "Backend",
       "deliverable": "security/test_rate_limit.py",
-      "executed": false,
+      "executed": true,
       "tests": [
         "security/test_rate_limit.py::test_rate_limit_triggers_429_with_3003",
         "security/test_rate_limit.py::test_rate_limit_does_not_return_5xx",
         "security/test_rate_limit.py::test_rate_limit_response_uses_frozen_envelope",
         "security/test_rate_limit.py::test_rate_limit_is_scoped_per_principal"
       ],
-      "note": "待后端就绪后执行（当前后端未启动）"
+      "note": "2026-12-05 已实测执行（4 passed）：须对着**默认限流**（120 次/分钟）的后端实例跑；主套件与压测则须放宽限流，否则会误报 429/3003"
     },
     {
       "id": "R15",
@@ -326,9 +326,11 @@
         "security/test_audit_log.py::test_sensitive_operations_are_annotated",
         "security/test_audit_log.py::test_audit_aspect_records_required_fields",
         "security/test_audit_log.py::test_audit_aspect_masks_parameters",
-        "security/test_audit_log.py::test_audit_aspect_does_not_log_credentials"
+        "security/test_audit_log.py::test_audit_aspect_does_not_log_credentials",
+        "security/test_audit_log.py::test_audit_log_masks_sensitive_parameters",
+        "security/test_audit_log.py::test_audit_log_contains_masked_parameter_values"
       ],
-      "note": "结构断言已实测通过；运行时断言需设置 AISS_BACKEND_LOG_FILE 后执行"
+      "note": "结构断言已实测通过；运行时断言需设置 AISS_BACKEND_LOG_FILE —— 已实测，**两条运行时断言暴露缺陷 D-007**（MyBatis DEBUG 泄露明文手机号 + 审计参数未落字段值），当前为 xfail(strict)"
     }
   ],
   "contract_fields": {

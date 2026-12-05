@@ -3,13 +3,13 @@
   "requests": 500,
   "errors": 0,
   "error_rate": 0.0,
-  "min_ms": 119.1,
-  "mean_ms": 1157.6,
-  "p50_ms": 1253.7,
-  "p95_ms": 1395.9,
-  "p99_ms": 1806.9,
-  "max_ms": 2584.7,
-  "wall_clock_seconds": 6.45,
+  "min_ms": 121.0,
+  "mean_ms": 1156.7,
+  "p50_ms": 1268.0,
+  "p95_ms": 1364.7,
+  "p99_ms": 2429.3,
+  "max_ms": 2518.7,
+  "wall_clock_seconds": 6.499,
   "concurrent_users": 100,
-  "throughput_rps": 77.52
+  "throughput_rps": 76.93
 }

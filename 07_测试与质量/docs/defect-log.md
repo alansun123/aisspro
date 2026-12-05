@@ -35,10 +35,12 @@
 | D-004 | 登录请求字段名不一致（前端 `email` vs 后端 `username`） | **致命** | **是** | @Frontend + @Backend | **待验证**（前端已修） |
 | D-005 | 前端维度渲染顺序与冻结契约顺序不一致 | 轻微 | 否 | @Frontend | **已关闭**（2026-12-05） |
 | D-006 | 保存方案弹层被候选表格遮挡，「保存」按钮不可点击 | 一般 | 否 | @Frontend | **待验证**（前端已修） |
+| **D-007** | 日志脱敏未生效（MyBatis DEBUG 泄露明文 + 审计参数未落字段值） | **严重** | **是**（数据安全/脱敏/审计类） | @Backend | **待修** |
+| **D-008** | 数字字段接受数字字符串（类型强制宽松），契约严格性待澄清 | 轻微 | 否 | Chief 裁决 → @Backend | **待裁决** |
 
-> **未关闭缺陷 3 个**：D-003（严重 · 阻断验收 · 资源级缺口）、D-004（致命 · 阻断验收）、
-> D-006（一般 · 阻断「保存方案」操作）。
-> **未关闭的阻断验收缺陷 2 个**：D-003（资源级归属部分）、D-004。
+> **未关闭缺陷 5 个**：D-007（严重 · 阻断验收 · 脱敏类）、D-003（严重 · 阻断验收 · 资源级缺口）、
+> D-004（致命 · 阻断验收）、D-006（一般）、D-008（轻微 · 待裁决）。
+> **未关闭的阻断验收缺陷 3 个**：D-007、D-003（资源级归属部分）、D-004。
 > 累计关闭 3 个（D-001、D-002、D-005），均由责任方提交修复后**实测回归通过**才置为已关闭；
 > D-003 为**部分关闭** —— 角色型 3002 已落地并补了断言，资源级归属按裁决本期不交付。
 
@@ -477,12 +479,115 @@ export const DIMENSION_CODES = ['traffic', 'population', 'rent', 'competition', 
 
 ---
 
+## D-007 · 日志脱敏未生效（QA 实测发现）
+
+| 项 | 内容 |
+|---|---|
+| 严重程度 | **严重** ｜ 阻断验收：**是**（数据安全 / 脱敏 / 审计类） |
+| 责任人 | **@Backend**（A2） |
+| 状态 | **待修** |
+| 登记时间 | 2026-12-05（QA 首次把后端跑起来后实测发现） |
+
+### 现象
+
+QA 自建 QA 专用后端实例（容器 `qa-backend`）并灌入合成 FIXTURE 数据后，
+执行审计脱敏用例时实测到**日志文件里出现未脱敏的完整手机号**，且**审计行里根本没有参数值**。
+
+**证据一：MyBatis DEBUG 日志打印完整 SQL 参数（明文手机号）**
+
+```
+2026-12-05 19:00:06.360 [http-nio-8080-exec-7] DEBUG c.x.l.l.mapper.LocationMapper.insert
+  - ==> Parameters: QA-审计脱敏用例 13812345678(String), 121.4737(Double), 31.2304(Double), 餐饮(String), 800(Integer), false(Boolean)
+```
+
+实测该手机号在日志文件中出现 **6 处**；该路径**完全绕过**审计切片的脱敏。
+
+**证据二：AUDIT 行记录的是 DTO 的 `Object.toString()`，脱敏意图未落地**
+
+```
+2026-12-05 18:59:49.022 [http-nio-8080-exec-3] INFO  AUDIT - AUDIT action=LOCATION_SAVE sensitive=true
+  user=viewer uri=POST /api/v1/locations params=com.xiangmeng.locationsystem.location.dto.SaveLocationRequest@60030a70 durationMs=40 result=SUCCESS
+```
+
+`SaveLocationRequest` / `EvaluateLocationRequest` 只有 `@Getter/@Setter`、**未实现 `toString()`**，
+因此 `MaskingUtils.maskText` 作用在一个哈希串上（实测出现过 `SaveLocationRequest@****`），
+**既没有记录明文参数、也没有记录脱敏后的参数值** —— 脱敏形同虚设，审计参数不可追溯。
+
+### 根因
+
+| 层 | 事实 |
+|---|---|
+| 日志级别 | `application-local.yml` 设 `com.xiangmeng.locationsystem: DEBUG` → MyBatis mapper 的 SQL 参数日志被打开。**生产 `application.yml` 为 `root: INFO` / `com.xiangmeng.locationsystem: INFO`，生产不受影响**；但联调 / 测试环境的日志仍含明文个人信息 |
+| 审计切面 | `AuditAspect` 对 `params` 调 `MaskingUtils.maskText`，但 DTO 无 `toString()` → 掩码作用在对象标识符上，等于无效脱敏 |
+
+### 影响
+
+- 违反合同脱敏条款与看板「评审问题 15 · 日志审计」；
+- 审计日志**既泄露明文**（SQL 参数路径）**又不可追溯**（参数值根本没落）；
+- 属**数据安全 / 脱敏 / 审计**类问题 —— 按升级规约须由 Chief 汇总至产品负责人确认。
+
+### 建议（供 @Backend 参考）
+
+1. **SQL 参数日志**：把 mapper 包日志级别与业务包解耦（如
+   `logging.level.com.xiangmeng.locationsystem.location.mapper: INFO`），
+   或改用不打印参数的 `log-impl`；确保任何 profile 下日志都不出现明文 PII；
+2. **审计参数**：给 `SaveLocationRequest` / `EvaluateLocationRequest` 实现 `toString()`，
+   使 `MaskingUtils.maskText` 真正作用于字段值；或明确「审计不记录参数值」并移除误导性掩码调用。
+
+### 对应用例
+
+| 用例 | 断言 | 当前状态 |
+|---|---|---|
+| `security/test_audit_log.py::test_audit_log_masks_sensitive_parameters` | 日志中**不得**出现未脱敏完整手机号 | `xfail(strict=True)`（D-007） |
+| `security/test_audit_log.py::test_audit_log_contains_masked_parameter_values` | 日志中应出现**脱敏后**的字段值 | `xfail(strict=True)`（D-007） |
+
+> 两个用例都标了 `strict=True`：修复后会转为 XPASS(strict) 并报失败，**必须**同时移除标记。
+
+---
+
+## D-008 · 数字字段接受数字字符串（契约严格性待澄清）
+
+| 项 | 内容 |
+|---|---|
+| 严重程度 | 轻微 ｜ 阻断验收：否 |
+| 责任人 | **Chief 裁决** → 如需修复则 @Backend |
+| 状态 | **待裁决** |
+
+### 实测
+
+| 输入 | 实测结果 |
+|---|---|
+| `radius_m: 500`（整数） | 200，正常返回候选点位 |
+| `radius_m: "500"`（数字字符串） | **200**，被 Jackson 宽松强制为 500，候选点位与整数形态**完全一致** |
+| `longitude: "abc"`（非数字字符串） | 400 / 4001，正确拒绝 |
+| `budget_per_sqm: 0` / `longitude: 181` 等越界值 | 400 / 4001，正确拒绝 |
+
+### 问题
+
+冻结契约声明了字段类型（`radius_m` 为米数整数、`budget_per_sqm` 为正整数），
+但**未声明**「类型不匹配必须返回 4xxx」。当前后端按 Jackson 默认的宽松强制处理
+（`"500"` → `500`），**无安全或正确性风险**，但属于**契约严格性**未定义地带。
+
+### QA 立场
+
+- 不擅自放宽或收紧冻结契约语义 —— 因此**不**把该场景当作缺陷断言 4xxx；
+- 已把该场景从 4xxx 参数矩阵中**单列**，用例断言「不 5xx 且与整数形态结果一致」，
+  并在用例 docstring 中引用本缺陷编号；
+- **需要 Chief 裁决**：是否要求对数字字段做**严格类型校验**（非数字字符串一律 4xxx）。
+  若裁决为「要求」，该用例需改为断言 4xxx。
+
+### 对应用例
+
+`integration/test_evaluate_invalid_params.py::test_numeric_string_parameters_are_parsed_without_error`
+
+---
+
 ## 配置提示（非缺陷，供联调参考）
 
 | 项 | 说明 |
 |---|---|
-| PostGIS 端口 | 本机 PostGIS 容器映射在 **55432**，而后端 `application.yml` 默认 `POSTGRES_PORT:5432`。启动后端须显式指定 `POSTGRES_PORT=55432`，否则连不上库 |
-| 压测隔离库 | 压测会写库，后端须以 `POSTGRES_DB=aisspro_qa_test` 启动，避免污染开发库 `aisspro` |
-| 限流与压测 | 后端默认限流 120 次/分钟/用户，压测 500 次请求会触发 3003；压测前须调高阈值 |
+| PostGIS 端口 | **不要写死**：PostGIS 容器由 @DataEngineer 维护，容器名与宿主端口会随重建而变（实测 `aisspro-postgis` @ 55432 → `aisspro-postgis-1` @ 5432 → 临时 `aisspro-data-test-postgis` @ 55433）。QA 侧 `qa_env.py` 已改为**从 Docker 自动探测**容器名 / 端口 / 账号 / 口令；写死会导致隔离库用例整片 error |
+| 压测隔离库 | 压测会写库，后端须以 **QA 专用库**（非开发库 `aisspro`）启动；QA 侧用 `AISS_BACKEND_DB_NAME` 显式声明后端实际连的库，压测守卫据此判断 |
+| 限流与压测 | 后端默认限流 120 次/分钟/用户，整套件或压测打同一账号会触发 3003；压测前须以 `RATE_LIMIT_REQUESTS_PER_MINUTE` 调高阈值，而**限流安全用例**必须对着默认限流实例跑 |
 | ADMIN 测试账号 | 角色型 3002 断言与 `DELETE /api/v1/locations/{id}` 用例需要 **ADMIN 角色**账号：后端 `AUTH_USERS` 中须配置 `qa_admin:<bcrypt>:ADMIN`；未配置时相关用例标记 skip 并写明「待环境就绪后执行」 |
 | 登录响应须含 roles | D-003 方案 B 落地后，登录响应 `data.roles` 必须下发 `ADMIN` / `USER`；QA 有专门断言 |

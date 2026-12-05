@@ -50,13 +50,17 @@ curl -s http://localhost:8000/health
 
 | 变量 | 本机取值 | 说明 |
 |---|---|---|
-| `POSTGRES_PORT` | `55432` | 本机 PostGIS 映射端口（**默认值 5432 连不上**） |
-| `POSTGRES_DB` | `aisspro_qa_test` | 联调/压测建议用隔离库 |
-| `POSTGRES_USER` / `POSTGRES_PASSWORD` | `postgres` / `dev_only_change_me` | 本机开发凭据 |
+| `POSTGRES_PORT` | **自动发现**（`qa_env.py` 从 Docker 探测） | PostGIS 容器由 @DataEngineer 维护，端口会变；写死会整片 error |
+| `POSTGRES_DB` | `aisspro_qa_test`（契约用例）/ `aisspro_qa_api`（QA 专用后端） | 联调/压测**绝不能**用开发库 `aisspro` |
+| `POSTGRES_USER` / `POSTGRES_PASSWORD` | 自动发现 | 本机开发凭据 |
 | `JWT_SECRET` | ≥32 字节 | 缺失或过短时应用**启动即失败** |
-| `AUTH_USERS` | `qa_tester:<BCrypt哈希>` | 登录账号（格式 `用户名:哈希,用户名2:哈希`） |
+| `AUTH_USERS` | `username:<BCrypt哈希>[:ROLE]` | 登录账号；省略角色默认 `USER`，未知角色降级 `USER` |
 | `AI_SERVICE_URL` | `http://localhost:8000` | AI 评分服务地址 |
-| `RATE_LIMIT_REQUESTS_PER_MINUTE` | 压测时调高 | 默认 120 |
+| `RATE_LIMIT_REQUESTS_PER_MINUTE` | 压测时调高 | 默认 120；**限流安全用例必须对着默认限流实例跑** |
+
+> **角色口径（D-003 方案 B）**：`AUTH_USERS` 里带 `:ADMIN` 的账号可调用
+> `DELETE /api/v1/locations/{id}`；`USER` 调用返回 403 / 3002。
+> 登录响应会下发 `data.roles`，QA 有专门断言。
 
 生成 BCrypt 哈希（用后端自己的实现）：
 
@@ -66,6 +70,60 @@ docker run --rm -v "$PWD/../04_后端项目:/w" -w /w maven:3.9-eclipse-temurin-
 ```
 
 或用任意 BCrypt 实现生成 `qa_tester` 的哈希，填入 `AUTH_USERS`。
+
+#### 1.4.1 QA 自建后端实例（推荐：一键把集成/安全/回归/压测全部跑起来）
+
+> 2026-12-05 实测：**自建实例 + 灌入合成 FIXTURE 后，157 条「待环境就绪」用例全部转为真实执行**
+> （255 passed / 4 xfailed / 0 failed），并因此发现两个真实缺陷（D-007、D-008）。
+> 本节脚本**只在本机运行**，不触碰他人容器（独立容器名 `qa-backend`、独立端口 18081、独立库）。
+
+```bash
+cd 07_测试与质量
+
+# 1) 建 QA 专用库（PostGIS 容器名/端口由 qa_env.py 自动探测）
+python3 - <<'PY'
+import psycopg2, qa_env
+c = psycopg2.connect(host=qa_env.DB_HOST, port=qa_env.DB_PORT, user=qa_env.DB_USER,
+                     password=qa_env.DB_PASSWORD, dbname="postgres")
+c.autocommit = True
+cur = c.cursor()
+for s in ('DROP DATABASE IF EXISTS "aisspro_qa_api" WITH (FORCE)',
+          'CREATE DATABASE "aisspro_qa_api"'):
+    cur.execute(s); print("OK:", s)
+PY
+
+# 2) 写后端容器环境变量（账号用后端 local profile 的演示账号：admin=ADMIN / viewer=USER）
+cat > /tmp/aisspro-qa-backend.env <<'EOF'
+SPRING_PROFILES_ACTIVE=local
+POSTGRES_HOST=host.docker.internal
+POSTGRES_PORT=<自动探测到的端口>
+POSTGRES_DB=aisspro_qa_api
+POSTGRES_USER=<自动探测到的用户>
+POSTGRES_PASSWORD=<自动探测到的口令>
+AI_SERVICE_URL=http://host.docker.internal:8000
+RATE_LIMIT_REQUESTS_PER_MINUTE=6000
+EOF
+
+# 3) 起后端（Flyway 自建表 → 与生产同一建表路径）
+docker rm -f qa-backend 2>/dev/null
+docker run -d --name qa-backend --env-file /tmp/aisspro-qa-backend.env \
+  -p 18081:8080 --add-host=host.docker.internal:host-gateway aisspro/backend:0.1.0
+
+# 4) 灌入 A4 的合成 FIXTURE（POI 1500 + 支撑表），使评估链路有真实候选点位
+cd ../06_数据工程 && PYTHONPATH=. python3 scripts/load_to_postgis.py \
+  --dsn "host=127.0.0.1 port=<端口> user=<用户> password=<口令> dbname=aisspro_qa_api" \
+  --fixtures-dir data/fixtures
+
+# 5) 跑测试（账号与端口见 .qa-local-backend.env）
+cd ../07_测试与质量 && source .qa-local-backend.env
+python3 -m pytest integration/ contract/ security/ regression/ -q
+```
+
+> **限流互斥**：主套件与压测必须**放宽限流**（否则 120 次/分钟会误报 429/3003），
+> 而 `security/test_rate_limit.py` 必须对着**默认限流**实例跑 —— 两者需分别重启后端。
+>
+> **审计日志运行时断言**还需 `AISS_BACKEND_LOG_FILE` 指向后端日志
+> （`docker logs -f qa-backend > /tmp/aisspro-qa-backend.log 2>&1 &`）。
 
 ### 1.5 前端 dev server（端到端用）
 
