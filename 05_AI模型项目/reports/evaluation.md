@@ -120,10 +120,12 @@ train/serve max abs diff: 0.0 -> CONSISTENT
 2. 在 **train** 上分别训练 XGBoost 与 LightGBM：
    * 5 个维度回归器（独立模型，各自拟合对应 `y_*` 目标）
    * 1 个适配性分类器（拟合 `y_suitable`）；
-3. 在 **valid** 上对比择优：分类看 ROC-AUC / F1，回归看平均 R² / RMSE；
-4. 择优规则：**AUC 优先，其次回归平均 R²，再次平均 RMSE 更小者**；
-5. 用 **train + valid 重训**胜出算法；
-6. 在**完全未参与训练与择优的 test 集（600 条）**上上报最终指标 —— 下文所有「最终指标」均来自这一步。
+3. 在 **valid** 上对比两种算法：分类看 ROC-AUC / F1，回归看平均 R² / RMSE；
+4. **生产算法由冻结版本号钉死**：`xgb-loc-v1` → `xgboost`
+   （`config.MODEL_VERSION_ALGORITHM`，Chief 裁决 R-1）。对比结果与「验证集最优算法」
+   仅作**信息性记录**，**不决定生产算法**；
+5. 用 **train + valid 重训**该生产算法；
+6. 在**完全未参与训练与对比的 test 集（600 条）**上上报最终指标 —— 下文所有「最终指标」均来自这一步。
 
 **超参数**（两算法除实现框架外保持同等调优力度）：
 
@@ -141,9 +143,9 @@ train/serve max abs diff: 0.0 -> CONSISTENT
 
 ## 四、实测指标
 
-### 4.1 验证集：XGBoost vs LightGBM 对比
+### 4.1 验证集：XGBoost vs LightGBM 对比（信息性记录）
 
-| 维度 | XGBoost RMSE | XGBoost R² | LightGBM RMSE | LightGBM R² | 胜出 |
+| 维度 | XGBoost RMSE | XGBoost R² | LightGBM RMSE | LightGBM R² | 更优 |
 |---|---|---|---|---|---|
 | `traffic` | **6.6699** | **0.9225** | 7.0083 | 0.9144 | XGBoost |
 | `population` | **8.4396** | **0.8001** | 8.6819 | 0.7885 | XGBoost |
@@ -157,10 +159,13 @@ train/serve max abs diff: 0.0 -> CONSISTENT
 | XGBoost | **0.8883** | **0.8812** | **0.9068** | **0.8938** | **0.9586** |
 | LightGBM | 0.8767 | 0.8715 | 0.8939 | 0.8825 | 0.9584 |
 
-> **择优结论：XGBoost 胜出**（5 个维度全部胜出，分类 AUC 亦领先），
-> 模型版本定为 `xgb-loc-v1`。
+> **信息性对比结论：XGBoost 在验证集上全面领先**（5 个维度全部更优，分类 AUC 亦领先）。
+>
+> **生产算法不由该对比决定**，而由冻结版本号 `xgb-loc-v1` 钉死为 `xgboost`
+> （Chief 裁决 R-1，详见 §8.5）。本轮两者恰好一致，故指标与此前完全相同；
+> 若将来两者不一致，**以冻结版本号为准**，不得在 `xgb-loc-v1` 名下换算法。
 
-### 4.2 最终指标（test 集，600 条，未参与训练与择优）
+### 4.2 最终指标（test 集，600 条，未参与训练与对比）
 
 | 维度 | RMSE | MAE | **R²** |
 |---|---|---|---|
@@ -196,7 +201,7 @@ test 集 600 条，混淆矩阵：
 
 ## 五、特征重要性
 
-胜出模型（5 个维度回归器）按 gain 归一化后的均值：
+生产模型（`xgboost`，5 个维度回归器）按 gain 归一化后的均值：
 
 | 排名 | 特征 | 重要度 | 解读 |
 |---|---|---|---|
@@ -350,14 +355,15 @@ AISSPRO AI 评分模型训练 —— SYNTHETIC DATA（合成数据，非甲方�
   - suitability  valid ACC=0.8767 P=0.8715 R=0.8939 F1=0.8825 AUC=0.9584
 
 ==============================================================================
-[择优] 候选算法对比（验证集）
+[对比] 候选算法验证集指标（信息性记录，不决定生产算法）
 ==============================================================================
 算法             mean R²   mean RMSE       AUC        F1
 XGBoost         0.7955      8.6934    0.9586    0.8938
 LightGBM        0.7837      8.9891    0.9584    0.8825
 
-[择优] 胜出算法：XGBoost（AUC 优先，其次平均 R²）
-[版本] xgb-loc-v1（算法 xgboost，与冻结契约一致）
+[对比] 验证集最优算法：XGBoost（AUC 优先，其次平均 R²）—— 仅信息性记录
+[生产] 生产算法由冻结版本号钉死：xgb-loc-v1 → xgboost（XGBoost）
+[版本] xgb-loc-v1（生产算法 xgboost，与冻结契约一致）
 
 [重训] 在 train+valid 上重训 XGBoost ...
   - traffic      test RMSE=7.0921 MAE=5.6921 R²=0.9169
@@ -502,9 +508,8 @@ run1 mean R2: 0.8173 | run2 mean R2: 0.8173
    可用环境变量 `AI_MODEL_VERSION` 覆盖）；
 2. `models/train.py` 改为 `model_version = MODEL_VERSION`，不再自行拼装；
 3. 新增 `config.py::MODEL_VERSION_ALGORITHM`（版本号 → 算法标识），
-   训练时校验「胜出算法」与「冻结版本号」是否自洽 —— 若将来 LightGBM 胜出而版本号
-   仍是 `xgb-loc-v1`，训练脚本**直接报错**，强制走契约变更流程
-   （报 Chief 批准并登记看板）后才能改版本号，杜绝同类漂移复发；
+   训练时校验版本号已登记对应算法，否则**直接报错**，杜绝同类漂移复发；
+   （该映射的语义已由 Chief 裁决 R-1 升级为「**版本号钉死生产算法**」，见 §8.5）；
 4. 服务启动时比对「产物版本号」与「`config.MODEL_VERSION`」，不一致时打告警日志
    （响应仍返回产物中的真实版本号），提示重新生成产物；
 5. 新增 4 项回归测试（版本号等于冻结契约值 / 产物版本号等于 `config.MODEL_VERSION` /
@@ -513,6 +518,50 @@ run1 mean R2: 0.8173 | run2 mean R2: 0.8173
 **结果**：重训后 `metadata.json` / `metrics.json` / `/health` / `/api/v1/ai/score`
 **四处版本号统一为 `xgb-loc-v1`**；模型指标**未受任何影响**
 （重训后 test 集 R² 与 AUC 与修正前完全一致）。
+
+### 8.5 择优结果不可复现 —— Chief 裁决 R-1（生产算法钉死 + 依赖钉版本）
+
+**现象**：CI `Build Images → 构建 AI 镜像` 失败。`08_基础设施/docker/ai.Dockerfile`
+第 61–65 行执行 `python models/train.py` 抛 `RuntimeError`：
+「胜出算法为 lightgbm，但冻结版本号 xgb-loc-v1 对应算法 xgboost，二者不自洽」
+（该守卫是 §8.4 为 D-001 加的）。
+
+**根因**：`ai.Dockerfile` 用 `pip install -r requirements.txt`，而 `requirements.txt`
+当时是**区间约束**（`xgboost>=2.0,<4.0`、`lightgbm>=4.3,<5.0`、`scikit-learn>=1.4,<2.0`、
+numpy / pandas 同理）→ 镜像内解析到比本地更新的库版本。seed 固定、样本量相同，
+**验证集择优结果仍发生翻转**（本地 xgboost 0.7955 > lightgbm 0.7837；镜像内相反）。
+
+> **结论：当时的择优结果依赖环境，不可复现。** 这不是守卫写错了 ——
+> 守卫的方向（版本号与算法必须自洽）是对的，错在「让择优结果反过来决定生产算法」。
+
+**Chief 裁决 R-1（2026-12-05，不改冻结契约）**：
+
+1. **版本号钉死算法**：生产算法 = `MODEL_VERSION_ALGORITHM[MODEL_VERSION]`
+   （`xgb-loc-v1` → `xgboost`）。训练脚本按该算法产出模型；
+   XGBoost / LightGBM 的对比**继续执行但降级为信息性记录**
+   （写入 `metadata.validation_comparison` 与 `metadata.algorithm_selection`），
+   **不得再由择优结果决定生产算法**；
+2. **可复现**：`requirements.txt` 全部依赖钉到**精确版本**（`==`），
+   镜像构建不得依赖「当前最新解析结果」；
+3. **保留守卫**：将来若确实要用 LightGBM 上线，必须走版本号变更
+   （`lgbm-loc-v1`）→ 报 Chief → 登记看板 → 契约面对齐；
+   **严禁在 `xgb-loc-v1` 名下换算法**；
+4. LightGBM 若确有上线价值，另行提交「版本号变更申请」（含实测指标对比与影响面），
+   由 Chief 转产品负责人，**不得自行改 `MODEL_VERSION`**。
+
+**落地**：
+
+| 改动 | 内容 |
+|---|---|
+| `models/train.py` | 生产算法改由 `MODEL_VERSION_ALGORITHM[MODEL_VERSION]` 决定；验证集对比降级为信息性记录（原「择优胜出即生产算法」逻辑移除）；不再因「最优算法 ≠ 冻结算法」报错，改为打印提示；`metadata` 新增 `algorithm_selection`（policy / production_algorithm / informational_winner / winner_matches_production）；LightGBM 加 `deterministic=True` + `force_col_wise=True` |
+| `src/aisspro_ai/config.py` | `MODEL_VERSION_ALGORITHM` 语义升级为「版本号 → **生产算法**」的权威映射 |
+| `requirements.txt` | 全部依赖由区间约束改为 `==` 精确版本（xgboost 3.4.1 / lightgbm 4.7.0 / scikit-learn 1.9.1 / numpy 2.2.6 / pandas 3.1.2 等） |
+
+**结果**：本地重训 31 passed、flake8 零告警；`metadata.json` 为
+`model_version=xgb-loc-v1` / `algorithm=xgboost` /
+`algorithm_selection.production_algorithm=xgboost`。
+**模型指标未受任何影响**（生产算法仍为 xgboost，test 集 mean R²=0.8173、RMSE=8.5834、
+AUC=0.9564 与裁决前逐位一致）。
 
 ---
 
