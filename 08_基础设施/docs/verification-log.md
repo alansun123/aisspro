@@ -110,7 +110,7 @@ $ docker build -f 08_基础设施/docker/frontend.Dockerfile -t aisspro/frontend
 |---|---|---|
 | `aisspro/backend:0.1.0` | 300MB | maven:3.9-eclipse-temurin-17 → eclipse-temurin:17-jre-jammy |
 | `aisspro/frontend:0.1.0` | 55MB | node:22-alpine → nginx:1.27-alpine |
-| `aisspro/ai:0.1.0` | 见 2.4 | python:3.12-slim |
+| `aisspro/ai:0.1.0` | **构建失败**（见 2.4） | python:3.12-slim |
 
 ### 2.3 镜像安全自检（非 root / healthcheck / 无密钥）
 
@@ -131,6 +131,114 @@ Ports: {"80/tcp":{}}
 EntryPoint: ["/docker-entrypoint.sh"]
 SECRET SCAN: PASS (无 AKIA/私钥/PAT 特征)
 ```
+
+---
+
+## 二·四、AI 镜像构建失败（阻塞项，需 A3 + Chief 决策）
+
+`docker build -f 08_基础设施/docker/ai.Dockerfile -t aisspro/ai:0.1.0 .` **在构建期训练阶段失败**，
+Dockerfile 本身无误（依赖安装、COPY、断言均正常），失败点在 A3 的 `models/train.py` 版本自洽守卫：
+
+```
+[择优] 胜出算法：LightGBM（AUC 优先，其次平均 R²）
+RuntimeError: 胜出算法为 lightgbm，但冻结版本号 xgb-loc-v1 对应算法 xgboost，二者不自洽。
+版本号由看板冻结契约钉死，模型选型变更须报 Chief 批准、登记看板后再同步修改
+config.MODEL_VERSION 与 MODEL_VERSION_ALGORITHM
+```
+
+### 实测择优数据（容器内，python:3.12-slim）
+
+| 维度 | XGBoost valid R² | LightGBM valid R² |
+|---|---|---|
+| traffic | 0.9236 | 0.9144 |
+| population | 0.7968 | 0.7885 |
+| rent | 0.6025 | 0.5824 |
+| competition | 0.8698 | 0.8604 |
+| visibility | 0.7872 | 0.7726 |
+| suitability AUC | **0.9583** | **0.9584** |
+| suitability F1 | 0.8938 | 0.8825 |
+
+**关键发现：两者 AUC 相差仅 0.0001（0.9583 vs 0.9584），择优规则为「AUC 优先，其次平均 R²」，
+因此胜出算法完全取决于运行环境。**
+
+- 本机 macOS 训练产物 `models/artifacts/metadata.json`：`algorithm = xgboost`（与冻结版本自洽）
+- Linux 容器（python:3.12-slim）训练：LightGBM 以 0.0001 的 AUC 优势胜出 → 触发守卫
+
+差异来源应为平台相关的库版本/线程数导致指标在第四位小数上翻转。
+
+### 影响与建议
+
+| 项 | 说明 |
+|---|---|
+| 影响 | `aisspro/ai:0.1.0` 无法产出 → 全栈 `docker-compose.full.yml` 无法一键起（backend `depends_on: ai-service: service_healthy`） |
+| 不属于 | 非 A6 基础设施问题：Dockerfile、构建期训练、产物断言均已按 A3 要求实现 |
+| 建议（供 Chief 裁决） | ① 让择优规则在 AUC 差距小于阈值（如 0.005）时改用「平均 R²」或直接固定为契约算法 xgboost，使跨平台可复现；② 或由 Chief 批准把 `MODEL_VERSION` 改为与实际胜出算法一致的版本号并登记看板；③ 期间 CI 的 `build-images` 会在 AI 步骤失败 |
+| 临时绕过（不建议） | 调 `--seed`/`--n-samples` 试图让 xgboost 胜出属于操纵模型选型，不应采用 |
+
+---
+
+## 二·五、后端与前端镜像运行时验证（真实输出）
+
+### 后端：启动 + Flyway 迁移
+
+```bash
+$ docker run -d --name be-test --network aisspro-net -p 18090:8080 \
+    -e POSTGRES_HOST=postgis -e POSTGRES_DB=aisspro -e POSTGRES_USER=aisspro \
+    -e POSTGRES_PASSWORD=dev_only_change_me -e REDIS_HOST=redis \
+    -e JWT_SECRET=dev_only_change_me_jwt_secret_min_32_bytes \
+    aisspro/backend:0.1.0
+
+$ docker ps --filter name=be-test
+be-test | Up About a minute (healthy)
+
+$ curl -s http://localhost:18090/actuator/health
+{"status":"UP","groups":["liveness","readiness"]}
+```
+
+Flyway 日志（节选）：
+
+```
+Successfully validated 3 migrations
+Creating Schema History table "public"."flyway_schema_history" ...
+Migrating schema "public" to version "1 - baseline data layer"
+Migrating schema "public" to version "2 - locations"
+Migrating schema "public" to version "3 - location scores"
+Successfully applied 3 migrations to schema "public", now at version v3
+Tomcat started on port 8080 (http) with context path '/'
+Started LocationsystemApplication in 2.515 seconds
+```
+
+迁移后业务表（`\dt public.*`）：
+
+```
+competitors | flyway_schema_history | location_scores | locations
+poi_attributes | pois | population_density | rent_samples | spatial_ref_sys
+```
+
+> 验证了看板裁决的「唯一建表路径」：A4 的数据层 DDL 以 V1 基线 vendored 进 Flyway，
+> 业务表由 V2/V3 创建，数据库中不存在第二条建表路径。
+
+### 前端：非 root 绑定 80 端口 + `/api` 反向代理
+
+```bash
+$ docker run -d --name fe-e2e --network aisspro-net -p 15180:80 \
+    --cap-add NET_BIND_SERVICE -e API_UPSTREAM=http://be-test:8080 \
+    aisspro/frontend:0.1.0
+
+healthz: 200
+index:   200
+/api/v1 (经前端反代，未带 JWT): 401     # 与直连后端 401 一致 → 反代链路正确
+backend direct:                401
+```
+
+Nginx 日志含统一格式要求的 `request_id` 与耗时：
+
+```
+192.168.65.1 - - [05/Dec/2026:14:19:59 +0800] "GET / HTTP/1.1" 200 570 "-" "curl/8.14.1" "-" request_id=2a15d9039e6a7433873126fa1259588a rt=0.000
+```
+
+> **非 root 绑定 80 端口已实测可行**：需 `cap_add: NET_BIND_SERVICE`
+> （compose 与 K8s manifest 均已声明）。
 
 ---
 
@@ -185,6 +293,9 @@ alert 条数 = 20，groups = 5
 | 4 | Airflow healthcheck 永远不通过 | 2.10 的 `/_health` 已移除 | 改用 `/api/v1/health`（200） |
 | 5 | compose 告警 `variable is not set` | `.env` 里 bcrypt 哈希的 `$` 被当变量插值 | 模板中移除该变量（用内置演示账号）；如需自定义必须单引号包裹 |
 | 6 | 后端镜像构建失败 | A2 改动中的 `GlobalExceptionHandler` 引用了不存在的 `AuthenticationCredentialsNotFoundException` | A2 侧已修复，本机 `mvn compile` 现已通过 |
+| 7 | 后端容器启动即退出 | 演示用 `JWT_SECRET=dev_only_change_me_jwt_secret` 仅 29 字节，后端要求 ≥32（HS256） | `.env.example` 与 `docker-compose.full.yml` 默认值改为 `dev_only_change_me_jwt_secret_min_32_bytes`，并加注释说明长度约束 |
+| 8 | 验证后端时误判「已启动」 | 宿主机 18080 已被 A2 的 `e2e-backend` 占用，`docker run -p 18080` 因端口冲突只创建未启动，curl 打到的是别人的容器 | 改用 18090 并先 `docker ps` 确认自身容器状态；教训：**验证必须核对容器自身状态，不能只看端口响应** |
+| 9 | AI 镜像构建期训练失败 | LightGBM 在 Linux 容器以 0.0001 的 AUC 优势胜出，与冻结版本 `xgb-loc-v1`（xgboost）不自洽，触发 `train.py` 守卫 | **未绕过**，已上报 Chief：需 A3 调整择优规则或 Chief 批准改版本号（详见二·四） |
 
 ---
 
@@ -192,7 +303,8 @@ alert 条数 = 20，groups = 5
 
 | 项 | 状态 | 说明 |
 |---|---|---|
-| AI 镜像 `aisspro/ai:0.1.0` | 构建中 | 镜像构建期需下载 xgboost/lightgbm/pandas 等 wheel，本机网络约 0.5MB/s，构建耗时偏长；构建完成后需补做 2.3 节同款自检 |
-| 全栈 `docker compose -f docker-compose.full.yml up -d` 端到端联调 | 待 AI 镜像就绪 | 依赖服务已全部 healthy，三应用镜像已构建 2/3 |
-| K8s 服务端校验 | 待测试环境 | 需可用 API Server |
+| AI 镜像 `aisspro/ai:0.1.0` | **构建失败（阻塞）** | 构建期训练触发 `train.py` 版本自洽守卫：LightGBM 在容器内胜出（AUC 0.9584 vs 0.9583），与冻结 `xgb-loc-v1` 不符。需 A3 调整择优规则或 Chief 批准改版本号，详见二·四 |
+| 全栈 `docker compose -f docker-compose.full.yml up -d` | **受阻于 AI 镜像** | 依赖服务 8/8 healthy；后端与前端镜像已**单独实跑验证通过**（Flyway 3 个迁移 + `/api` 反代链路，见二·五）。等 AI 镜像就绪后即可一键起 |
+| K8s 服务端校验 | 待测试环境 | 需可用 API Server；离线 YAML 解析已通过 |
 | 告警通知渠道 | 未接 | Alertmanager 仅占位 receiver，外发通知属「对外发布」，须报 Chief 决策 |
+| `postgres_exporter` / `redis_exporter` | 未部署 | 连接池与 `pg_up` 规则需 exporter 才有数据；下一迭代 |
