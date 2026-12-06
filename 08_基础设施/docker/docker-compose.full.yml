@@ -124,7 +124,9 @@ services:
       dockerfile: 08_基础设施/docker/frontend.Dockerfile
       args:
         IMAGE_VERSION: "0.1.0"
-        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-/api/v1}
+        # 留空：前端 request.ts 的 baseURL 与各接口路径均已含 /api/v1，
+        # 此处再注入会拼成 /api/v1/api/v1/...（D-009）
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-}
         VITE_MAPBOX_TOKEN: ${VITE_MAPBOX_TOKEN:-}
         VITE_AMAP_KEY: ${VITE_AMAP_KEY:-}
         VITE_DEMO_AUTH: ${VITE_DEMO_AUTH:-false}
