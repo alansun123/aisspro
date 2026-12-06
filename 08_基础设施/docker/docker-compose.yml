@@ -75,7 +75,7 @@ services:
           exec redis-server --appendonly yes
         fi
     ports:
-      - "${REDIS_HOST_PORT:-6379}:6379"
+      - "127.0.0.1:${REDIS_HOST_PORT:-6379}:6379"
     volumes:
       - redis-data:/data
     healthcheck:
@@ -117,8 +117,8 @@ services:
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minioadmin}
     command: server /data --console-address ":9001"
     ports:
-      - "${MINIO_HOST_PORT:-9000}:9000"
-      - "${MINIO_CONSOLE_HOST_PORT:-9001}:9001"
+      - "127.0.0.1:${MINIO_HOST_PORT:-9000}:9000"
+      - "127.0.0.1:${MINIO_CONSOLE_HOST_PORT:-9001}:9001"
     volumes:
       - minio-data:/data
     healthcheck:
@@ -152,7 +152,7 @@ services:
         soft: 65536
         hard: 65536
     ports:
-      - "${ELASTICSEARCH_HOST_PORT:-9200}:9200"
+      - "127.0.0.1:${ELASTICSEARCH_HOST_PORT:-9200}:9200"
     volumes:
       - es-data:/usr/share/elasticsearch/data
     healthcheck:
@@ -234,7 +234,7 @@ services:
     environment:
       <<: *airflow-env
     ports:
-      - "${AIRFLOW_HOST_PORT:-8081}:8080"
+      - "127.0.0.1:${AIRFLOW_HOST_PORT:-8081}:8080"
     # Airflow 2.10 官方镜像 CMD 为空，必须显式给出子命令
     command: ["webserver", "--port", "8080"]
     volumes:
@@ -265,7 +265,7 @@ services:
       - --storage.tsdb.retention.time=15d
       - --web.enable-lifecycle
     ports:
-      - "${PROMETHEUS_HOST_PORT:-9090}:9090"
+      - "127.0.0.1:${PROMETHEUS_HOST_PORT:-9090}:9090"
     volumes:
       - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       # 告警规则唯一事实来源在 monitoring/ 下，本地与 K8s 环境挂载同一份
@@ -296,7 +296,7 @@ services:
       GF_INSTALL_PLUGINS: ""
       TZ: ${TZ:-Asia/Shanghai}
     ports:
-      - "${GRAFANA_HOST_PORT:-3000}:3000"
+      - "127.0.0.1:${GRAFANA_HOST_PORT:-3000}:3000"
     volumes:
       - grafana-data:/var/lib/grafana
     depends_on:
