@@ -348,8 +348,14 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--report-asset-dir",
         type=Path,
-        default=DEFAULT_ARTIFACT_DIR.parent.parent / "reports" / "assets",
-        help="评估报告资源目录（混淆矩阵图等）",
+        # Chief 裁决（2026-12-06）：默认值不得指向仓库内已提交的 reports/assets ——
+        # 那里是按 Linux 口径生成的混淆矩阵基准图，本机裸跑一次训练就会把它覆盖成
+        # macOS 口径。默认改为与产物同目录（models/artifacts，整目录已 gitignore）。
+        default=DEFAULT_ARTIFACT_DIR,
+        help=(
+            "评估报告资源目录（混淆矩阵图等）。默认与产物同目录（models/artifacts，"
+            "已 gitignore）；仅在需要刷新已提交的 Linux 基准图时显式传 reports/assets"
+        ),
     )
     parser.add_argument("--test-size", type=float, default=0.20, help="测试集占比，默认 0.20")
     parser.add_argument("--valid-size", type=float, default=0.20, help="验证集占比，默认 0.20")
@@ -615,6 +621,12 @@ def main() -> None:
 
     asset_dir = Path(args.report_asset_dir)
     cm_path = asset_dir / "confusion_matrix.png"
+    committed_assets = (Path(__file__).resolve().parents[1] / "reports" / "assets").resolve()
+    if asset_dir.resolve() == committed_assets:
+        print(
+            "  ⚠ 正在覆盖仓库内已提交的 reports/assets/confusion_matrix.png"
+            "（显式 --report-asset-dir；该图按 Chief 裁决采用 Linux 口径）"
+        )
     save_confusion_matrix(final_clf_metrics["confusion_matrix"], cm_path)
 
     metrics_path = output_dir / "metrics.json"
