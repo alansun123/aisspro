@@ -1,0 +1,63 @@
+# =============================================================================
+# AISSPRO 仓库根构建上下文裁剪（安全网）
+#
+# 作用：凡以**仓库根**为上下文的构建，默认排除大体积产物与保密材料。
+#
+# 与 08_基础设施/docker/<Dockerfile>.dockerignore 的关系：
+#   BuildKit 规定 —— 若存在与 Dockerfile 同目录的 `<Dockerfile 名>.dockerignore`，
+#   它**优先于**上下文根的 .dockerignore。本仓库三个应用镜像
+#   （backend / ai / frontend）各自带有专属 ignore 文件，因此这三个构建
+#   实际生效的是各自的专属文件；本根级文件是**兜底安全网**，用于任何
+#   尚未提供专属 ignore 的仓库根上下文构建。
+#
+# 规则一律用 `**/` 前缀书写，对「仓库根」与「各应用目录」两种上下文均正确命中。
+# =============================================================================
+
+# ---- 版本控制与 IDE ----
+.git
+.gitignore
+.github
+.idea
+.vscode
+.DS_Store
+
+# ---- 保密材料：绝不进入构建上下文 ----
+# 01_合同与需求 下为合同正文与附件；09_交付物 为对外交付文档。
+01_合同与需求
+09_交付物
+**/*.docx
+**/*.pdf
+**/*.xlsx
+
+# ---- 依赖与构建产物 ----
+**/node_modules
+**/target
+**/dist
+**/coverage
+**/.venv
+**/venv
+**/env
+**/__pycache__
+**/*.pyc
+**/*.pyo
+**/.pytest_cache
+**/.mypy_cache
+**/.ruff_cache
+**/*.egg-info
+**/.eslintcache
+**/.mvn
+
+# ---- AI 模型产物：构建期由 05_AI模型项目/models/train.py 重新生成 ----
+# 注意：**不要忽略 models 目录本身**，否则 Dockerfile 的 `COPY models` 与
+# 构建期训练会失败。只排除其下的 artifacts 与缓存。
+05_AI模型项目/models/artifacts
+**/models/artifacts
+**/models/__pycache__
+
+# ---- 运行时密钥与临时文件 ----
+# 排除一切 .env 变体；**必须**保留 .env.example（构建与文档需要它）。
+**/.env
+**/.env.*
+!**/.env.example
+**/logs
+**/*.log
