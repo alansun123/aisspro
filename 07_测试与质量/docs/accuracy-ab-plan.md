@@ -342,23 +342,35 @@ cd 07_测试与质量/ab
 
 ### 9.1 两个易踩的坑（复现前必读）
 
-**坑 1 · 产物目录只认环境变量 `AI_ARTIFACT_DIR`，A/B 侧没有任何命令行参数。**
+**坑 1 · 产物目录：写有两条路径，读只有一条。**
 
-`ab/run_ab_test.py` **不提供产物目录参数** —— 它调用 `bundle_exists()` / `load_bundle()` 且不传目录，
-最终落到 `aisspro_ai.config.ARTIFACT_DIR`（`config.py:50`），即 `_env_path("AI_ARTIFACT_DIR", DEFAULT_ARTIFACT_DIR)`。
+**读（只有一条路）**：`ab/run_ab_test.py` **不提供产物目录参数** —— 它调用 `bundle_exists()` / `load_bundle()`
+且不传目录，最终落到 `aisspro_ai.config.ARTIFACT_DIR`（`config.py:50`），
+即 `_env_path("AI_ARTIFACT_DIR", DEFAULT_ARTIFACT_DIR)`。
 **能改变「A/B 读哪份产物」的只有环境变量 `AI_ARTIFACT_DIR`。**
 
-而 `models/train.py --output-dir` 的默认值是**硬编码**的 `DEFAULT_ARTIFACT_DIR`
-（`<05_AI模型项目>/models/artifacts`），**它不读 `AI_ARTIFACT_DIR`**。
+**写（有两条路，行为不同）**：
 
-> **后果**：只设 `AI_ARTIFACT_DIR` 而不显式传 `--output-dir` 时，训练写到的目录与 A/B 读的目录
+| 触发方式 | 实际写入目录 | 是否跟随 `AI_ARTIFACT_DIR` |
+|---|---|---|
+| **裸跑** `python models/train.py` | `--output-dir` 默认值 = 硬编码 `DEFAULT_ARTIFACT_DIR`（`<05_AI模型项目>/models/artifacts`） | **否** —— 默认值不读环境变量 |
+| **pytest 兜底**：`tests/conftest.py` 在 `AISSPRO_AUTO_TRAIN=1` 且产物缺失时调用训练（`tests/conftest.py:64-65`） | 显式传 `--output-dir <config.ARTIFACT_DIR> --report-asset-dir <config.ARTIFACT_DIR>`（`tests/conftest.py:54-56`） | **是** —— `ARTIFACT_DIR` 就是 env 解析结果，与 A/B 读取目录**自动对齐** |
+
+> **后果（裸跑路径）**：只设 `AI_ARTIFACT_DIR` 而不显式传 `--output-dir` 时，训练写到的目录与 A/B 读的目录
 > **可能不是同一个**（是否相同取决于 `PROJECT_DIR` 是否恰好等于 env 值）
 > → A/B 会读到**上一轮的旧产物**，或直接报「未找到模型产物」。
 > 数字仍能出结果，**极易被误判为「已重训」**。
 > 第九节复现命令里两者都指向 `/tmp/ai/models/artifacts`，
 > **是因为显式写了 `--output-dir`，不是因为环境变量生效** —— 换目录时两处都要改。
 >
-> 复核办法：看 `reports/ab/ab_report.json` 的 `environment.artifact_dir`（本次读取的产物目录），
+> **不要反向误读**：并不是「设了 `AI_ARTIFACT_DIR`，裸跑训练也会跟着走」——
+> 只有 **conftest 兜底路径**才跟随，裸跑走的是硬编码默认。
+>
+> **反向的坑**：只设 `AI_ARTIFACT_DIR` 而**不设** `AISSPRO_AUTO_TRAIN` 时，兜底不触发；
+> 若此时 `AI_ARTIFACT_DIR` 指向空目录，`test_api` 的 18 条契约接口面用例会**全部 skip**
+> （CI 门禁已用 junitxml 断言 `skipped == 0`，见 DevOps 提交 `1c00eca`）。
+>
+> **复核办法**：看 `reports/ab/ab_report.json` 的 `environment.artifact_dir`（本次读取的产物目录），
 > 与 `environment.artifact_source`（产物来源声明）是否与预期一致。
 
 **坑 2 · `--report-asset-dir` 的默认值已改（提交 `4f4a1a8`），默认不再写仓库基准图。**
