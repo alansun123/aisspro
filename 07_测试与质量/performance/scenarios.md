@@ -77,11 +77,14 @@ HTTP → 参数校验 → PostGIS 半径查询(GiST) → 特征聚合(人口/租
 
 ```bash
 # 在隔离库中灌入 1000 条 POI（固定种子 20261205）
-POSTGRES_DB=aisspro_qa_test python3 - <<'PY'
+# 连接参数统一取自 qa_env.py（PostGIS 端口自动发现 + 口令从 .env 读取，不硬编码）
+python3 - <<'PY'
 import psycopg2
 from factories.db_factory import seed_pois_around
-conn = psycopg2.connect(host="127.0.0.1", port=55432, user="postgres",
-                        password="dev_only_change_me", dbname="aisspro_qa_test")
+from qa_env import DB_HOST, DB_PORT, DB_USER, DB_PASSWORD, DB_NAME
+
+conn = psycopg2.connect(host=DB_HOST, port=DB_PORT, user=DB_USER,
+                        password=DB_PASSWORD, dbname=DB_NAME)
 seed_pois_around(conn, count=1000, radius_m=2900)
 conn.close()
 PY

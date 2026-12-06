@@ -23,13 +23,17 @@ docker ps | grep aisspro-postgis
 ```
 
 隔离库 `aisspro_qa_test` 由 **Flyway** 自动创建（pytest 会话级夹具负责建库 + 迁移 + 销毁），
-**无需手工建表**。手工复现：
+**无需手工建表**。手工复现（口令从 `.env` 读取，**禁止硬编码** —— D-010 整改后旧弱口令已轮换且不回滚）：
 
 ```bash
+get_env() { grep -E "^$1=" "$PWD/../08_基础设施/docker/.env" | head -1 | cut -d= -f2- \
+  | sed -e 's/^"//' -e 's/"$//' -e "s/^'//" -e "s/'\$//"; }
+
 docker run --rm --network container:aisspro-postgis \
   -v "$PWD/../04_后端项目/src/main/resources/db/migration:/flyway/sql" \
   -e FLYWAY_URL="jdbc:postgresql://localhost:5432/aisspro_qa_test" \
-  -e FLYWAY_USER=postgres -e FLYWAY_PASSWORD=dev_only_change_me \
+  -e FLYWAY_USER="$(get_env POSTGRES_USER)" \
+  -e FLYWAY_PASSWORD="$(get_env POSTGRES_PASSWORD)" \
   -e FLYWAY_LOCATIONS=filesystem:/flyway/sql \
   flyway/flyway:10-alpine migrate
 ```
@@ -145,6 +149,10 @@ python3 -m pytest integration/ contract/ security/ regression/ -q
 >
 > **审计日志运行时断言**还需 `AISS_BACKEND_LOG_FILE` 指向后端日志
 > （`docker logs -f qa-backend > /tmp/aisspro-qa-backend.log 2>&1 &`）。
+> **注意（2026-12-06 实测踩坑）**：`docker logs -f` 进程会随后端容器重启/重建而**退出**，
+> 日志文件随即停止增长；此时 `test_audit_log_is_written_for_sensitive_operation` 会以
+> 「未产生 LOCATION_EVALUATE 审计日志」失败（**环境问题，不是产品缺陷**）。
+> 跑审计用例前先确认捕获进程存活：`ps aux | grep "[d]ocker logs -f"`；不在就重新拉起。
 
 ### 1.5 前端 dev server（端到端用）
 

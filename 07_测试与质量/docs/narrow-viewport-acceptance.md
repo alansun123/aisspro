@@ -55,32 +55,36 @@
 
 ## 四、执行前置
 
-1. 前端可访问且**能真实登录**。当前已知阻塞：容器前端（`aisspro-frontend-1`）因构建参数
-   `VITE_API_BASE_URL=/api/v1`（`08_基础设施/docker/docker-compose.full.yml:127`）与代码路径自带
-   `/api/v1` 叠加，请求变成 `/api/v1/api/v1/auth/login` → **401**，**容器前端无法登录**。
-   在该问题修复前，本用例须对 **dev server（5173，baseURL 为空走 Vite 代理）** 或修复后的容器前端执行。
-2. 后端在线且账号可登录（团队栈当前只有 `admin` / `dev_only_change_me`，角色 `USER`；A 组不需要 ADMIN）。
+1. 前端可访问且**能真实登录**。容器前端（`aisspro-frontend-1`，端口已固定为 **15173**）现**可以正常登录**
+   （前缀重复问题已消除：`baseURL: ""`，不再出现 `/api/v1/api/v1/...`）。
+   正式执行可对 **dev server（5173，Vite 代理 → 团队后端 8080）** 或 **容器前端 15173** 执行，两者均可。
+2. 后端在线且账号可登录。演示账号取 `04_后端项目/README.md`「演示账号」表：
+   **`admin` → 角色 `ADMIN`**、**`viewer` → 角色 `USER`**（运行栈 `AUTH_USERS` 由 `08_基础设施/docker/.env` 注入）。
+   A 组（只读）任一账号均可；**B 组（写库保存方案）与「取消收藏」等管理操作须用 `admin`(ADMIN)**。
 3. AI 服务在线（评估链路依赖）。
 
 ## 五、复现命令
+
+> 账号口径：`admin`(`ADMIN`) / `viewer`(`USER`)，口令见 `04_后端项目/README.md` 演示账号表
+> （本地开发用弱口令，**禁止用于生产**；运行栈真值由 `.env` 的 `AUTH_USERS` 注入）。
 
 ```bash
 cd 07_测试与质量/e2e
 
 # A 组（只读，可对任意后端）—— 交付后正式执行
 CYPRESS_BASE_URL=http://localhost:5173 \
-AISS_TEST_USER=admin AISS_TEST_PASSWORD=dev_only_change_me \
+AISS_TEST_USER=admin AISS_TEST_PASSWORD="Aisspro@2026" \
 npx cypress run --spec "cypress/e2e/04-narrow-viewport.cy.ts"
 
 # 建议项 S1（触控目标）
 CYPRESS_BASE_URL=http://localhost:5173 \
-AISS_TEST_USER=admin AISS_TEST_PASSWORD=dev_only_change_me \
+AISS_TEST_USER=admin AISS_TEST_PASSWORD="Aisspro@2026" \
 CYPRESS_strictTouchTarget=true \
 npx cypress run --spec "cypress/e2e/04-narrow-viewport.cy.ts"
 
-# B 组（写库）—— 后端必须连 QA 专用库，禁止对开发库 aisspro 执行
+# B 组（写库）—— 后端必须连 QA 专用库，禁止对开发库 aisspro 执行；保存方案须 ADMIN 账号
 CYPRESS_BASE_URL=<指向 QA 专用后端的前端> \
-AISS_TEST_USER=viewer AISS_TEST_PASSWORD=Viewer@2026 \
+AISS_TEST_USER=admin AISS_TEST_PASSWORD="Aisspro@2026" \
 CYPRESS_allowWrite=true \
 npx cypress run --spec "cypress/e2e/04-narrow-viewport.cy.ts"
 ```
@@ -95,7 +99,7 @@ npx cypress run --spec "cypress/e2e/04-narrow-viewport.cy.ts"
 ## 七、交付前基线（2026-12-06，@Frontend 交付**之前**）
 
 > 目的：给 @Frontend 与 Chief 一份可复核的**起点**，**不是验收结论**。
-> 环境：dev server 5173（Vite 代理 → 团队后端 8080），账号 `admin`（USER）。
+> 环境：dev server 5173（Vite 代理 → 团队后端 8080），账号 `admin`（ADMIN）。
 > **本次执行未向共享开发库写入任何数据**（A 组只读；建议项与 B 组按门控跳过）。
 
 | 指标 | 数值 |

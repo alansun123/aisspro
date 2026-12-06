@@ -6,15 +6,15 @@
   "backend_db": "aisspro_qa_api",
   "ai_service_url": "http://localhost:8000",
   "ai_artifact_source": "http://localhost:8000 运行实例产物（aisspro/ai:0.1.0，与已提交的 Linux 基准一致）；非 A/B 容器内重训产物 —— A/B 口径见 docs/accuracy-ab-plan.md",
-  "measured_at": "2026-12-06T19:42:18+08:00",
+  "measured_at": "2026-12-06T20:09:28+08:00",
   "scenario": "S1 单次评估（最差）",
   "requests": 10,
   "errors": 0,
   "error_rate": 0.0,
-  "min_ms": 31.8,
-  "mean_ms": 33.0,
-  "p50_ms": 32.9,
-  "p95_ms": 34.5,
-  "p99_ms": 34.5,
-  "max_ms": 34.5
+  "min_ms": 35.2,
+  "mean_ms": 37.2,
+  "p50_ms": 37.0,
+  "p95_ms": 41.0,
+  "p99_ms": 41.0,
+  "max_ms": 41.0
 }

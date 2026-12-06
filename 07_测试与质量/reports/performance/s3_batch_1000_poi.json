@@ -6,9 +6,9 @@
   "backend_db": "aisspro_qa_api",
   "ai_service_url": "http://localhost:8000",
   "ai_artifact_source": "http://localhost:8000 运行实例产物（aisspro/ai:0.1.0，与已提交的 Linux 基准一致）；非 A/B 容器内重训产物 —— A/B 口径见 docs/accuracy-ab-plan.md",
-  "measured_at": "2026-12-06T19:42:23+08:00",
+  "measured_at": "2026-12-06T20:09:33+08:00",
   "scenario": "S3 批量 1000 点位",
   "poi_total": 1339,
-  "poi_query_ms": 8.3,
-  "evaluate_ms": 36.2
+  "poi_query_ms": 8.2,
+  "evaluate_ms": 35.9
 }
