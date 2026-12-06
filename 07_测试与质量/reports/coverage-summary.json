@@ -311,9 +311,9 @@
     ]
   },
   "execution_summary": {
-    "passed": 262,
-    "skipped": 4,
-    "xfailed": 4,
+    "passed": 122,
+    "skipped": 148,
+    "xfailed": 0,
     "failed": 0,
     "error": 0,
     "total": 270
