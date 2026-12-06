@@ -1,7 +1,14 @@
 # 依赖清单 —— AISSPRO AI 评分服务（A3 AIEngineer）
 #
 # 安装：
-#   python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+#   python3.12 -m venv .venv && .venv/bin/pip install -r requirements.txt
+#
+# 解释器必须为 Python 3.12（与 ai.Dockerfile 的 python:3.12-slim 及 CI 一致）。
+#   pandas 3.1.2 对 numpy 的依赖按解释器版本条件化：
+#     numpy>=2.0.2; python_version < "3.14"
+#     numpy>=2.3.3; python_version >= "3.14"
+#   在 3.14 下解算会与下面钉死的 numpy==2.2.6 冲突（ResolutionImpossible）。
+#   pyproject.toml 已用 requires-python = ">=3.12,<3.13" 把该口径前置。
 #
 # macOS 注意：xgboost / lightgbm 的 wheel 依赖 LLVM OpenMP 运行时。
 #   - Apple Silicon + Homebrew Python：brew install libomp

@@ -114,7 +114,7 @@ brew install libomp
 
 ```bash
 brew install libomp
-/opt/homebrew/bin/python3 -m venv .venv
+/opt/homebrew/opt/python@3.12/bin/python3.12 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 ```
 

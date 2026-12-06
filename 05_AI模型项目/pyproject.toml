@@ -6,7 +6,12 @@ build-backend = "setuptools.build_meta"
 name = "aisspro-ai"
 version = "0.1.0"
 description = "AISSPRO AI智能选址系统 — AI 评分服务（A3 AIEngineer）"
-requires-python = ">=3.10"
+# 解释器必须为 Python 3.12（与 ai.Dockerfile 的 python:3.12-slim 及 CI 一致）。
+# Chief 裁决（2026-12-06）：可复现 = 钉库版本 + 钉解释器版本。
+# pandas 3.1.2 对 numpy 的依赖按解释器条件化（python_version >= "3.14" 时要求
+# numpy>=2.3.3），若在 3.14 下解算会与钉死的 numpy==2.2.6 冲突（ResolutionImpossible）。
+# 用 requires-python 把口径前置，非 3.12 直接拒绝安装，而不是给出难懂的冲突报错。
+requires-python = ">=3.12,<3.13"
 # 依赖版本与 requirements.txt 保持逐项一致，全部钉到精确版本（Chief 裁决 R-1 · 可复现）。
 # 区间约束会让训练/择优结果随解析到的库版本翻转，导致本地与 CI 镜像内结论不一致。
 # 升级任何一项前必须：本地重训 → tests/ + lint → 重建 AI 镜像核对 metadata.json 一致。

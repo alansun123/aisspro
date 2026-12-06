@@ -69,8 +69,8 @@
 ```bash
 cd 05_AI模型项目
 
-# 0) 准备环境（macOS 需先 brew install libomp，详见 models/README.md）
-python3 -m venv .venv
+# 0) 准备环境（解释器必须为 Python 3.12；macOS 需先 brew install libomp，详见 models/README.md）
+python3.12 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 
 # 1) 训练 + 算法对比（信息性）+ 产出模型与指标（一条命令，可复现）
@@ -113,9 +113,11 @@ cd 05_AI模型项目
 在 train+valid 重训 → 在独立 test 集上报最终指标 →
 产出模型包 / 元信息 / 指标 JSON / 混淆矩阵图。
 
-固定随机种子（默认 `42`）+ `requirements.txt` 全部依赖钉到精确版本（`==`），
-保证**两次运行指标完全一致**（已实测验证），且本地与 CI 镜像内结果一致
-（Chief 裁决 R-1：依赖用区间约束时择优结果会随解析版本翻转，不可复现）。
+固定随机种子（默认 `42`）+ `requirements.txt` 全部依赖钉到精确版本（`==`）
++ **解释器钉 Python 3.12**，保证**同一环境下两次运行指标逐位一致**（已实测验证）。
+可复现口径为「同一操作系统 + 同一解释器 + 同一钉版」；
+**macOS 本地与 Linux（镜像 / CI）的 XGBoost 指标有小幅差异**，
+报告与验收一律以 **Linux 容器 / CI** 的数值为准（详见 `reports/evaluation.md` §8.6 / §8.7）。
 详细说明见 [`models/README.md`](models/README.md)。
 
 ---
