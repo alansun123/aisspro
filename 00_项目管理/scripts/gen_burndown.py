@@ -43,9 +43,12 @@ SERIES = {
     "B": {
         "name": "B 缺陷未关闭",
         "unit": "个",
-        "total": 3,
-        "points": [(dt.date(2026, 12, 5), 3), (dt.date(2026, 12, 6), 3)],
-        "note": ["表内未关闭 3（D-003/D-004/D-005）", "另有 3 个未登记（D-006~D-008）"],
+        "total": 5,
+        "points": [(dt.date(2026, 12, 5), 5), (dt.date(2026, 12, 6), 5)],
+        "note": [
+            "未关闭 5（D-003 部分 / D-004 / D-006 / D-007 / D-008）",
+            "已关闭 3（D-001 / D-002 / D-005，均有回归断言）",
+        ],
     },
     "C": {
         "name": "C 跳过用例",
@@ -276,7 +279,7 @@ def render_main() -> str:
 {c.polyline(actual, C_ACTUAL)}
 {c.dots(actual, C_ACTUAL, [f"{v:g}" for _, v in pts])}
 <rect x="24" y="{H - 52}" width="{W - 48}" height="32" rx="4" fill="#F4F5F7"/>
-<text x="38" y="{H - 31}" font-size="12" fill="{C_TEXT}">已消减 {done:g} / {total:g}　·　当前速率 {rate:g} 个/天　·　C 跳过用例（157 条）单位与量级不同，单独成图，不混入本图</text>
+<text x="38" y="{H - 31}" font-size="12" fill="{C_TEXT}">已消减 {done:g} / {total:g}　·　当前速率 {rate:g} 个/天　·　C 跳过用例（当前 {SERIES["C"]["points"][-1][1]:g} 条）单位与量级不同，单独成图，不混入本图</text>
 </svg>"""
 
 
