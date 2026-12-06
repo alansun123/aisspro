@@ -501,7 +501,7 @@ jobs:
           push: false
           tags: aisspro/frontend:${{ env.IMAGE_TAG }}
           build-args: |
-            VITE_API_BASE_URL=/api/v1
+            VITE_API_BASE_URL=
             VITE_MAPBOX_TOKEN=${{ secrets.VITE_MAPBOX_TOKEN }}
             VITE_AMAP_KEY=${{ secrets.VITE_AMAP_KEY }}
             VITE_DEMO_AUTH=false
@@ -565,7 +565,7 @@ jobs:
             ghcr.io/${{ github.repository }}/frontend:${{ env.IMAGE_TAG }}
             ghcr.io/${{ github.repository }}/frontend:${{ github.sha }}
           build-args: |
-            VITE_API_BASE_URL=/api/v1
+            VITE_API_BASE_URL=
             VITE_MAPBOX_TOKEN=${{ secrets.VITE_MAPBOX_TOKEN }}
             VITE_AMAP_KEY=${{ secrets.VITE_AMAP_KEY }}
             VITE_DEMO_AUTH=false
