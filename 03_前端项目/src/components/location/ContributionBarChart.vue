@@ -16,6 +16,8 @@ import { computed } from 'vue'
 import type { EChartsOption } from 'echarts'
 import EChart from '@/components/common/EChart.vue'
 import { DIMENSION_CODES, DIMENSION_LABELS, type ILocation } from '@/types/location'
+import { useIsMobileViewport } from '@/utils/breakpoints'
+import { wrapAxisLabel } from '@/utils/chart-labels'
 
 interface Props {
   candidate: ILocation | null
@@ -26,9 +28,14 @@ const props = withDefaults(defineProps<Props>(), {
   height: '320px',
 })
 
+/** 窄视口（评审 #4）：收窄网格留白、缩小字号并折行 x 轴标签，避免 5 个标签互相重叠 */
+const isMobile = useIsMobileViewport()
+
 const option = computed<EChartsOption>(() => {
   const { candidate } = props
-  const labels = DIMENSION_CODES.map((code) => DIMENSION_LABELS[code])
+  const labels = DIMENSION_CODES.map((code) =>
+    isMobile.value ? wrapAxisLabel(DIMENSION_LABELS[code], 4) : DIMENSION_LABELS[code],
+  )
   if (!candidate) {
     return { tooltip: {}, xAxis: { data: labels }, yAxis: {}, series: [] }
   }
@@ -44,11 +51,22 @@ const option = computed<EChartsOption>(() => {
   return {
     tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
     legend: { data: ['贡献值', '权重(%)'], bottom: 0 },
-    grid: { left: 48, right: 48, top: 24, bottom: 48 },
-    xAxis: { type: 'category', data: labels, axisLabel: { interval: 0, fontSize: 11 } },
+    grid: isMobile.value ? { left: 32, right: 32, top: 24, bottom: 60 } : { left: 48, right: 48, top: 24, bottom: 48 },
+    xAxis: {
+      type: 'category',
+      data: labels,
+      axisLabel: { interval: 0, fontSize: isMobile.value ? 10 : 11, lineHeight: 12 },
+    },
     yAxis: [
-      { type: 'value', name: '贡献值', min: 0 },
-      { type: 'value', name: '权重(%)', min: 0, max: 100, splitLine: { show: false } },
+      { type: 'value', name: '贡献值', min: 0, nameTextStyle: { fontSize: isMobile.value ? 10 : 12 } },
+      {
+        type: 'value',
+        name: '权重(%)',
+        min: 0,
+        max: 100,
+        splitLine: { show: false },
+        nameTextStyle: { fontSize: isMobile.value ? 10 : 12 },
+      },
     ],
     series: [
       {

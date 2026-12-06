@@ -42,10 +42,13 @@
         </el-tag>
       </template>
     </el-table-column>
-    <el-table-column label="操作" width="150" align="center">
+    <el-table-column label="操作" width="180" align="center">
       <template #default="{ row }">
-        <el-button size="small" text type="primary" @click.stop="emit('select', row)">查看维度</el-button>
-        <el-button size="small" text type="success" @click.stop="emit('save', row)">保存方案</el-button>
+        <!-- 两个文字按钮固定同一行（评审 #4：窄视口下 150px 列宽会把按钮挤成上下两行） -->
+        <span class="candidate-table__actions">
+          <el-button size="small" text type="primary" @click.stop="emit('select', row)">查看维度</el-button>
+          <el-button size="small" text type="success" @click.stop="emit('save', row)">保存方案</el-button>
+        </span>
       </template>
     </el-table-column>
   </el-table>
@@ -98,5 +101,16 @@ function onRowClick(row: ILocation): void {
 <style scoped>
 .candidate-table__score {
   width: 100%;
+}
+
+.candidate-table__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.candidate-table__actions .el-button + .el-button {
+  margin-left: 0;
 }
 </style>

@@ -30,12 +30,17 @@ import type { EChartsOption } from 'echarts'
 import EChart from '@/components/common/EChart.vue'
 import { DIMENSION_CODES, DIMENSION_LABELS, type ISavedPlan } from '@/types/location'
 import { scoreColor } from '@/utils/geo'
+import { useIsMobileViewport } from '@/utils/breakpoints'
+import { wrapAxisLabel } from '@/utils/chart-labels'
 
 interface Props {
   plans: ISavedPlan[]
 }
 
 const props = defineProps<Props>()
+
+/** 窄视口（评审 #4）：柱图收窄留白并旋转轴标签，雷达图缩小半径并折行轴名 */
+const isMobile = useIsMobileViewport()
 
 /** 有评分的方案（评分嵌套在后端 `latest_score` 中） */
 const scoredPlans = computed(() => props.plans.filter((plan) => typeof plan.latest_score?.total_score === 'number'))
@@ -80,15 +85,33 @@ const barOption = computed<EChartsOption>(() => {
     }
   })
 
+  let rotate = 0
+  if (isMobile.value) {
+    rotate = 30
+  } else if (names.length > 3) {
+    rotate = 20
+  }
+
   return {
     tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
-    grid: { left: 48, right: 24, top: 32, bottom: 64 },
+    grid: isMobile.value ? { left: 34, right: 12, top: 32, bottom: 72 } : { left: 48, right: 24, top: 32, bottom: 64 },
     xAxis: {
       type: 'category',
       data: names,
-      axisLabel: { interval: 0, rotate: names.length > 3 ? 20 : 0, fontSize: 11 },
+      axisLabel: {
+        interval: 0,
+        rotate,
+        fontSize: isMobile.value ? 10 : 11,
+        lineHeight: 12,
+      },
     },
-    yAxis: { type: 'value', name: '综合评分', min: 0, max: 100 },
+    yAxis: {
+      type: 'value',
+      name: '综合评分',
+      min: 0,
+      max: 100,
+      nameTextStyle: { fontSize: isMobile.value ? 10 : 12 },
+    },
     series: [
       {
         name: '综合评分',
@@ -119,8 +142,12 @@ const radarOption = computed<EChartsOption>(() => ({
   tooltip: {},
   legend: { data: radarSeries.value.map((item) => item.name), bottom: 0 },
   radar: {
-    indicator: DIMENSION_CODES.map((code) => ({ name: DIMENSION_LABELS[code], max: 100 })),
-    radius: '65%',
+    indicator: DIMENSION_CODES.map((code) => ({
+      name: isMobile.value ? wrapAxisLabel(DIMENSION_LABELS[code], 5) : DIMENSION_LABELS[code],
+      max: 100,
+    })),
+    radius: isMobile.value ? '55%' : '65%',
+    ...(isMobile.value ? { axisName: { fontSize: 10, lineHeight: 12 } } : {}),
     splitArea: { areaStyle: { color: ['#fafcff', '#f2f7ff'] } },
   },
   series: [
