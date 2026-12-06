@@ -194,17 +194,35 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt
           status=0
-          collected=$(python -m pytest tests --collect-only -q --strict-markers) || status=$?
-          if [ "$status" -ne 0 ]; then
-            echo "::error::pytest 收集阶段失败（退出码 $status）：marker 未注册或用例导入失败，禁止空跑判绿"
+          out=$(python - <<'PY'
+          import sys, pytest
+
+          class _SelectedCounter:
+              count = 0
+
+              @pytest.hookimpl(trylast=True)
+              def pytest_collection_modifyitems(self, items):
+                  _SelectedCounter.count = len(items)
+
+          code = pytest.main(
+              ["tests", "--collect-only", "-q", "--strict-markers"],
+              plugins=[_SelectedCounter()],
+          )
+          print("SELECTED=%d" % _SelectedCounter.count)
+          sys.exit(code)
+          PY
+          ) || status=$?
+          if [ "$status" -eq 5 ]; then
+            echo "::error::零用例：AI 单元测试未选中任何用例（pytest 退出码 5），禁止判绿"
             exit 1
           fi
-          selected=$(printf '%s\n' "$collected" | awk '
-            /::/ { c++; next }
-            /^[^[:space:]]+\.py:[[:space:]]*[0-9]+[[:space:]]*$/ { n = $0; sub(/^.*\.py:[[:space:]]*/, "", n); c += n + 0; next }
-            END { print c + 0 }')
-          echo "选中用例数：$selected"
-          if [ "$selected" -le 0 ]; then
+          if [ "$status" -ne 0 ]; then
+            echo "::error::pytest 收集阶段失败（退出码 ${status}）：marker 未注册或用例导入失败，禁止空跑判绿"
+            exit 1
+          fi
+          selected=$(printf '%s\n' "$out" | sed -n 's/^SELECTED=//p' | tail -1)
+          echo "选中用例数：${selected:-0}"
+          if [ "${selected:-0}" -le 0 ]; then
             echo "::error::零用例：AI 单元测试未选中任何用例，禁止判绿"
             exit 1
           fi
@@ -217,17 +235,35 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install pytest pytest-cov
           status=0
-          collected=$(python -m pytest tests --collect-only -q --strict-markers) || status=$?
-          if [ "$status" -ne 0 ]; then
-            echo "::error::pytest 收集阶段失败（退出码 $status）：marker 未注册或用例导入失败，禁止空跑判绿"
+          out=$(python - <<'PY'
+          import sys, pytest
+
+          class _SelectedCounter:
+              count = 0
+
+              @pytest.hookimpl(trylast=True)
+              def pytest_collection_modifyitems(self, items):
+                  _SelectedCounter.count = len(items)
+
+          code = pytest.main(
+              ["tests", "--collect-only", "-q", "--strict-markers"],
+              plugins=[_SelectedCounter()],
+          )
+          print("SELECTED=%d" % _SelectedCounter.count)
+          sys.exit(code)
+          PY
+          ) || status=$?
+          if [ "$status" -eq 5 ]; then
+            echo "::error::零用例：数据工程单元测试未选中任何用例（pytest 退出码 5），禁止判绿"
             exit 1
           fi
-          selected=$(printf '%s\n' "$collected" | awk '
-            /::/ { c++; next }
-            /^[^[:space:]]+\.py:[[:space:]]*[0-9]+[[:space:]]*$/ { n = $0; sub(/^.*\.py:[[:space:]]*/, "", n); c += n + 0; next }
-            END { print c + 0 }')
-          echo "选中用例数：$selected"
-          if [ "$selected" -le 0 ]; then
+          if [ "$status" -ne 0 ]; then
+            echo "::error::pytest 收集阶段失败（退出码 ${status}）：marker 未注册或用例导入失败，禁止空跑判绿"
+            exit 1
+          fi
+          selected=$(printf '%s\n' "$out" | sed -n 's/^SELECTED=//p' | tail -1)
+          echo "选中用例数：${selected:-0}"
+          if [ "${selected:-0}" -le 0 ]; then
             echo "::error::零用例：数据工程单元测试未选中任何用例，禁止判绿"
             exit 1
           fi
@@ -347,18 +383,39 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt pytest
           # 空跑防护（R-3）：-m integration 选中数必须 > 0，零用例一律判失败
+          # 计数用 pytest 插件 hook（trylast，确保在 -m 反选之后），不再解析文本输出：
+          # 文本解析会把 warnings summary 的 `xxx.py:10` 误计为「文件:用例数」，
+          # 已在 CI 实测多计（AI 步骤打印 41，实际收集 31）。
           status=0
-          collected=$(python -m pytest tests --collect-only -q --strict-markers -m integration) || status=$?
-          if [ "$status" -ne 0 ]; then
-            echo "::error::pytest 收集阶段失败（退出码 $status）：marker 未注册 / -m 表达式错误 / 用例导入失败，禁止空跑判绿"
+          out=$(python - <<'PY'
+          import sys, pytest
+
+          class _SelectedCounter:
+              count = 0
+
+              @pytest.hookimpl(trylast=True)
+              def pytest_collection_modifyitems(self, items):
+                  _SelectedCounter.count = len(items)
+
+          code = pytest.main(
+              ["tests", "--collect-only", "-q", "--strict-markers", "-m", "integration"],
+              plugins=[_SelectedCounter()],
+          )
+          print("SELECTED=%d" % _SelectedCounter.count)
+          sys.exit(code)
+          PY
+          ) || status=$?
+          if [ "$status" -eq 5 ]; then
+            echo "::error::零用例：-m integration 未选中任何用例（pytest 退出码 5），禁止判绿"
             exit 1
           fi
-          selected=$(printf '%s\n' "$collected" | awk '
-            /::/ { c++; next }
-            /^[^[:space:]]+\.py:[[:space:]]*[0-9]+[[:space:]]*$/ { n = $0; sub(/^.*\.py:[[:space:]]*/, "", n); c += n + 0; next }
-            END { print c + 0 }')
-          echo "选中用例数（-m integration）：$selected"
-          if [ "$selected" -le 0 ]; then
+          if [ "$status" -ne 0 ]; then
+            echo "::error::pytest 收集阶段失败（退出码 ${status}）：marker 未注册 / -m 表达式错误 / 用例导入失败，禁止空跑判绿"
+            exit 1
+          fi
+          selected=$(printf '%s\n' "$out" | sed -n 's/^SELECTED=//p' | tail -1)
+          echo "选中用例数（-m integration）：${selected:-0}"
+          if [ "${selected:-0}" -le 0 ]; then
             echo "::error::零用例：-m integration 未选中任何用例，禁止判绿"
             exit 1
           fi
