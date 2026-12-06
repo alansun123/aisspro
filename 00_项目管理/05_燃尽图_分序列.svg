@@ -78,14 +78,14 @@
 <line x1="552.0" y1="176.0" x2="552.0" y2="346.0" stroke="#42526E" stroke-width="1.5"/>
 <line x1="609.4" y1="176.0" x2="609.4" y2="346.0" stroke="#DE350B" stroke-width="1.5" stroke-dasharray="3 3"/><text x="609.4" y="168.0" text-anchor="middle" font-size="11" font-weight="600" fill="#DE350B">今天</text>
 <line x1="552.0" y1="204.3" x2="954.0" y2="346.0" stroke="#97A0AF" stroke-width="2" stroke-dasharray="6 5"/>
-<polyline points="609.4,232.7 666.9,261.0 724.3,289.3 781.7,317.7 839.1,346.0" fill="none" stroke="#FF8B00" stroke-width="2" stroke-dasharray="2 4"/>
-<polyline points="552.0,204.3 609.4,232.7" fill="none" stroke="#0052CC" stroke-width="2.5"/>
+<polyline points="609.4,289.3 666.9,346.0" fill="none" stroke="#FF8B00" stroke-width="2" stroke-dasharray="2 4"/>
+<polyline points="552.0,204.3 609.4,289.3" fill="none" stroke="#0052CC" stroke-width="2.5"/>
 <circle cx="552.0" cy="204.3" r="4.5" fill="#0052CC" stroke="#fff" stroke-width="1.5"/>
 <text x="552.0" y="194.3" text-anchor="middle" font-size="12" font-weight="700" fill="#0052CC">5</text>
-<circle cx="609.4" cy="232.7" r="4.5" fill="#0052CC" stroke="#fff" stroke-width="1.5"/>
-<text x="609.4" y="222.7" text-anchor="middle" font-size="12" font-weight="700" fill="#0052CC">4</text>
-<text x="516.0" y="386.0" font-size="11" fill="#6B778C">未关闭 4（D-003 部分 / D-004 / D-006 / D-008）</text>
-<text x="516.0" y="401.0" font-size="11" fill="#6B778C">已关闭 4（D-001 / D-002 / D-005 有回归断言；D-007 经 Chief 运行态复测 0 命中）</text>
+<circle cx="609.4" cy="289.3" r="4.5" fill="#0052CC" stroke="#fff" stroke-width="1.5"/>
+<text x="609.4" y="279.3" text-anchor="middle" font-size="12" font-weight="700" fill="#0052CC">2</text>
+<text x="516.0" y="386.0" font-size="11" fill="#6B778C">未关闭 2（D-006 QA 已验收但 Chief 未复跑 / D-008 代码已落地但未部署）</text>
+<text x="516.0" y="401.0" font-size="11" fill="#6B778C">已关闭 5（D-001/D-002/D-005 回归断言；D-003/D-004/D-007 经 Chief 独立复跑取证）</text>
 <text x="26.0" y="468.0" font-size="14" font-weight="700" fill="#172B4D">C 跳过用例（单位：条）</text>
 <line x1="62.0" y1="676.0" x2="464.0" y2="676.0" stroke="#EBECF0" stroke-width="1"/>
 <text x="54.0" y="680.0" text-anchor="end" font-size="11" fill="#6B778C">0</text>
