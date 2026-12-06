@@ -77,6 +77,15 @@ docker run --rm -v "$PWD/../04_后端项目:/w" -w /w maven:3.9-eclipse-temurin-
 > （255 passed / 4 xfailed / 0 failed），并因此发现两个真实缺陷（D-007、D-008）。
 > 本节脚本**只在本机运行**，不触碰他人容器（独立容器名 `qa-backend`、独立端口 18081、独立库）。
 
+> **⚠️ 凭据口径（2026-12-06 起强制，@DevOps 已轮换 `POSTGRES_PASSWORD`，不回滚）**
+>
+> 1. **禁止硬编码数据库口令**。QA 容器曾因沿用旧口令而全部 503（HikariCP 连不上 → 健康检查超时）。
+>    口令一律从仓库 `08_基础设施/docker/.env` 读取。
+> 2. **禁止依赖宿主端口映射**。PostGIS 容器被重建时端口绑定可能从 `0.0.0.0:5432` 收紧为
+>    `127.0.0.1:5432`，此时容器内经 `host.docker.internal` 访问不到（实测健康检查 5s 超时）。
+>    QA 后端容器一律 **接入 compose 网络 `aisspro-net`**，用服务别名 `POSTGRES_HOST=postgis`，
+>    与团队后端同一条路径，不受宿主端口绑定影响。
+
 ```bash
 cd 07_测试与质量
 
@@ -92,22 +101,34 @@ for s in ('DROP DATABASE IF EXISTS "aisspro_qa_api" WITH (FORCE)',
     cur.execute(s); print("OK:", s)
 PY
 
-# 2) 写后端容器环境变量（账号用后端 local profile 的演示账号：admin=ADMIN / viewer=USER）
-cat > /tmp/aisspro-qa-backend.env <<'EOF'
+# 2) 生成后端容器环境变量 —— 口令从 .env 读取，**不写死**
+get_env() { grep -E "^$1=" ../08_基础设施/docker/.env | head -1 | cut -d= -f2- \
+  | sed -e 's/^"//' -e 's/"$//' -e "s/^'//" -e "s/'\$//"; }
+AUTH_LINE=$(grep -E "^AUTH_USERS=" /tmp/aisspro-qa-backend.env | cut -d= -f2-)
+
+cat > /tmp/aisspro-qa-backend.env <<EOF
 SPRING_PROFILES_ACTIVE=local
-POSTGRES_HOST=host.docker.internal
-POSTGRES_PORT=<自动探测到的端口>
+AUTH_USERS=$AUTH_LINE
+POSTGRES_HOST=postgis
+POSTGRES_PORT=5432
 POSTGRES_DB=aisspro_qa_api
-POSTGRES_USER=<自动探测到的用户>
-POSTGRES_PASSWORD=<自动探测到的口令>
-AI_SERVICE_URL=http://host.docker.internal:8000
+POSTGRES_USER=$(get_env POSTGRES_USER)
+POSTGRES_PASSWORD=$(get_env POSTGRES_PASSWORD)
+AI_SERVICE_URL=http://ai-service:8000
 RATE_LIMIT_REQUESTS_PER_MINUTE=6000
 EOF
 
 # 3) 起后端（Flyway 自建表 → 与生产同一建表路径）
 docker rm -f qa-backend 2>/dev/null
 docker run -d --name qa-backend --env-file /tmp/aisspro-qa-backend.env \
-  -p 18081:8080 --add-host=host.docker.internal:host-gateway aisspro/backend:0.1.0
+  --network aisspro-net --add-host=host.docker.internal:host-gateway \
+  -p 18081:8080 aisspro/backend:0.1.0
+
+# 3.1) 健康校验（必须 200 才继续）
+for i in $(seq 1 30); do
+  s=$(curl -s -m 3 -o /dev/null -w "%{http_code}" http://localhost:18081/actuator/health)
+  [ "$s" = "200" ] && { echo "healthy"; break; }; sleep 2
+done
 
 # 4) 灌入 A4 的合成 FIXTURE（POI 1500 + 支撑表），使评估链路有真实候选点位
 cd ../06_数据工程 && PYTHONPATH=. python3 scripts/load_to_postgis.py \
