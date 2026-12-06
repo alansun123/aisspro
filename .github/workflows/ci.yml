@@ -187,46 +187,59 @@ jobs:
       # 1) --strict-markers：marker 未注册 / -m 表达式写错 → pytest 直接报错退出，
       #    不会再出现「表达式写错却静默通过」；
       # 2) 显式断言选中用例数 > 0：marker 已注册但无任何用例命中时，零用例一律判失败。
-      - name: AI 单元测试
+      - name: AI 单元测试（契约接口面零跳过门禁）
         working-directory: 05_AI模型项目
+        env:
+          # 产物缺失时由 tests/conftest.py 在**收集期**现场训练到 models/artifacts
+          # （--output-dir 与 --report-asset-dir 均指向产物目录，不会覆盖已提交的
+          #  reports/assets/confusion_matrix.png）；训练失败即收集期变红。
+          # 刻意不设 AI_ARTIFACT_DIR，保持产物落在既定口径的 models/artifacts。
+          AISSPRO_AUTO_TRAIN: 1
         run: |
-          set -euo pipefail
+          set -uo pipefail
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt
+          # 门禁只读 junitxml 做机器判定，**不解析 pytest 文本输出**
+          # （文本解析正是 R-3 多计 41 vs 31 的根因）。
+          rm -f /tmp/ai-junit.xml
           status=0
-          out=$(python - <<'PY'
-          import sys, pytest
+          python -m pytest tests -v --tb=short --strict-markers \
+            --junitxml=/tmp/ai-junit.xml || status=$?
+          if [ ! -f /tmp/ai-junit.xml ]; then
+            echo "::error::pytest 未产出 junitxml（退出码 ${status}）：收集期失败或零用例，禁止判绿"
+            exit 1
+          fi
+          python - <<'PY'
+          import sys
+          import xml.etree.ElementTree as ET
 
-          class _SelectedCounter:
-              count = 0
-
-              @pytest.hookimpl(trylast=True)
-              def pytest_collection_modifyitems(self, items):
-                  _SelectedCounter.count = len(items)
-
-          code = pytest.main(
-              ["tests", "--collect-only", "-q", "--strict-markers"],
-              plugins=[_SelectedCounter()],
+          root = ET.parse("/tmp/ai-junit.xml").getroot()
+          cases = root.findall(".//testcase")
+          failed = [
+              c for c in cases
+              if c.find("failure") is not None or c.find("error") is not None
+          ]
+          skipped = [c for c in cases if c.find("skipped") is not None]
+          api = [
+              c for c in cases
+              if "test_api" in ((c.get("classname") or "") + (c.get("name") or ""))
+          ]
+          print(
+              f"总用例 {len(cases)}｜失败 {len(failed)}｜跳过 {len(skipped)}｜契约接口面 {len(api)}"
           )
-          print("SELECTED=%d" % _SelectedCounter.count)
-          sys.exit(code)
+          if not cases:
+              sys.exit("零用例：AI 单测未收集到任何用例，禁止判绿")
+          if failed:
+              sys.exit(f"AI 单测有 {len(failed)} 条失败/错误（含收集期 error）")
+          if skipped:
+              sys.exit(f"AI 单测有 {len(skipped)} 条被跳过 —— 契约接口面零跳过门禁不通过")
+          if not api:
+              sys.exit("契约接口面（test_api）用例数为 0，禁止判绿")
           PY
-          ) || status=$?
-          if [ "$status" -eq 5 ]; then
-            echo "::error::零用例：AI 单元测试未选中任何用例（pytest 退出码 5），禁止判绿"
-            exit 1
-          fi
           if [ "$status" -ne 0 ]; then
-            echo "::error::pytest 收集阶段失败（退出码 ${status}）：marker 未注册或用例导入失败，禁止空跑判绿"
+            echo "::error::pytest 退出码 ${status}（junitxml 未记录失败但进程非零退出）"
             exit 1
           fi
-          selected=$(printf '%s\n' "$out" | sed -n 's/^SELECTED=//p' | tail -1)
-          echo "选中用例数：${selected:-0}"
-          if [ "${selected:-0}" -le 0 ]; then
-            echo "::error::零用例：AI 单元测试未选中任何用例，禁止判绿"
-            exit 1
-          fi
-          python -m pytest tests -v --tb=short --strict-markers
 
       - name: 数据工程单元测试
         working-directory: 06_数据工程
