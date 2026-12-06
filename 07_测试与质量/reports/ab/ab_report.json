@@ -17,6 +17,20 @@
       "visibility": 0.1
     }
   },
+  "environment": {
+    "python": "3.12.16",
+    "platform": "Linux-7.0.14-linuxkit-aarch64-with-glibc2.41",
+    "packages": {
+      "numpy": "2.2.6",
+      "pandas": "3.1.2",
+      "sklearn": "1.9.1",
+      "xgboost": "3.4.1",
+      "lightgbm": "4.7.0",
+      "scipy": "1.18.1"
+    },
+    "authoritative_env": "Linux 容器（Python 3.12，依赖按 05_AI模型项目/requirements.txt 钉版），与 CI / ai.Dockerfile 一致",
+    "note": "同一份代码 / seed / 钉版下，XGBoost 指标在 macOS 与 Linux 有小幅差异（LightGBM 跨 OS 完全一致）；规则臂为纯算法，跨 OS 完全不变"
+  },
   "model_version": "xgb-loc-v1",
   "per_dimension": {
     "traffic": {

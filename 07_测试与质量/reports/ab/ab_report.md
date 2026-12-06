@@ -2,6 +2,7 @@
 
 > 数据来源：**SYNTHETIC DATA**（seed=42）—— 结论仅验证方法学，**不可对标真实业务准确率**（甲方真实数据未提供）。
 > 模型版本：`xgb-loc-v1` ｜ 测试集：600 条
+> 运行口径：Linux-7.0.14-linuxkit-aarch64-with-glibc2.41 ｜ Python 3.12.16 ｜ xgboost 3.4.1 / lightgbm 4.7.0 —— **权威口径为 Linux 容器**（macOS 与 Linux 的 XGBoost 指标有小幅差异）
 
 ## 综合分误差（对真值加权综合分）
 
