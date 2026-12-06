@@ -1,13 +1,21 @@
 {
+  "environment": "本地单节点开发栈（Docker Compose，本机 127.0.0.1 直连）",
+  "topology_note": "本地开发栈 · 非生产拓扑 · 仅作 Sprint 1 回归基线",
+  "acceptance_note": "合同性能验收（≤5s）须在交付环境复跑；本地数字不作验收结论",
+  "backend_url": "http://127.0.0.1:18081",
+  "backend_db": "aisspro_qa_api",
+  "ai_service_url": "http://localhost:8000",
+  "ai_artifact_source": "http://localhost:8000 运行实例产物（aisspro/ai:0.1.0，与已提交的 Linux 基准一致）；非 A/B 容器内重训产物 —— A/B 口径见 docs/accuracy-ab-plan.md",
+  "measured_at": "2026-12-06T17:56:30+08:00",
   "scenario": "S1 单次选址评估",
   "sla_seconds": 5.0,
   "requests": 15,
   "errors": 0,
   "error_rate": 0.0,
-  "min_ms": 52.8,
-  "mean_ms": 61.5,
-  "p50_ms": 58.8,
-  "p95_ms": 71.0,
-  "p99_ms": 104.8,
-  "max_ms": 104.8
+  "min_ms": 45.1,
+  "mean_ms": 52.8,
+  "p50_ms": 48.2,
+  "p95_ms": 52.5,
+  "p99_ms": 123.6,
+  "max_ms": 123.6
 }

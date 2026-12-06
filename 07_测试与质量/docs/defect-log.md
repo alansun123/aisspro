@@ -1,17 +1,17 @@
 # AISSPRO 缺陷台账 · A5 QA
 
-> 维护人：**A5 QA** ｜ 切片 V5 ｜ 最后更新：2026-12-05（第三轮复核）
+> 维护人：**A5 QA** ｜ 切片 V5 ｜ 最后更新：2026-12-06（第四轮复核：E2E 鉴权守卫上线）
 > 缺陷状态与看板「一、本迭代任务看板」「三、评审问题跟踪」同步。
 > **所有缺陷均已用可执行用例复现**，未复现的不登记。
 
-### 本轮变更（2026-12-05 第三轮复核）
+### 缺陷状态总表（截至 2026-12-06 第四轮复核：E2E 鉴权守卫上线）
 
 | 缺陷 | 本轮变更 | 当前状态 | 依据 |
 |---|---|---|---|
 | **D-001** | （第二轮已关闭） | **已关闭** | A3 提交 `d4ddb05`；AI 服务实测 `model_version=xgb-loc-v1`；`test_score_model_version_matches_frozen_contract` 由 xfail(strict) 转 **passed** |
 | **D-002** | **事实更正**（原描述有误，见下）+ 修复落点更正为 BD-09 层的一对底层函数 | **已关闭** | A4 主动提出更正并给出复算数据；QA 独立复现旧实现：`old_wgs84_to_bd09(纽约) = -73.999492, 40.718856`，与 A4 报告的 −73.999492 偏差 5.86e-08 → **A4 正确，原缺陷描述有误**，本台账据此更正 |
 | **D-003** | 待决策 → **已裁决并部分落地** | **部分关闭**（角色型 3002 已落地待验证；资源级归属本期不交付） | 产品负责人 2026-12-05 裁决采用**方案 B**（JWT `roles` 声明 + `@PreAuthorize`，不新增角色表、不改冻结表结构，越权统一抛 `ErrorCode.FORBIDDEN(3002)`）；A2 已实现 `AuthProperties` 角色解析、`JwtService` `roles` 声明、`LocationService.delete` 的 `@PreAuthorize("hasRole('ADMIN')")`、`RestAccessDeniedHandler` → 3002；QA 已补角色型 3002 断言 |
-| **D-004** | 待修 → **前端已修** | **待验证**（前端侧已实测通过，后端 8080 未运行导致登录链路无法端到端验证） | `LoginView.vue` 请求体已由 `email` 改为 `username`；**E2E 实测**：`test_login_request_payload_uses_username_field` 由失败转为**通过**（上一轮 2 passed / 3 failed → 本轮 3 passed / 2 failed），剩余 2 例失败均因后端未运行拿不到 token |
+| **D-004** | 待修 → **前端已修** → **前端侧已实测复核**（2026-12-06） | **待验证**（阻塞点已由「后端未运行」转为「测试账号未配置进 AUTH_USERS」——属环境未就绪，非前端缺陷） | `LoginView.vue` 请求体已由 `email` 改为 `username`；**E2E 实测（2026-12-06，后端 8080 在线）**：`test_login_request_payload_uses_username_field` **通过**（D-004 核心证据，已连续两轮实测通过）；另 2 例因测试账号未配置被守卫判为 **pending**（非失败），待 @Backend 配置 `AUTH_USERS` 后复跑即可端到端关闭 |
 | **D-005** | 待修 → 前端已改 → **已关闭** | **已关闭** | 前端 `DIMENSION_CODES` 实测已为 `traffic → population → rent → competition → visibility`；新增自动回归断言 `contract/test_frontend_contract_alignment.py`（顺序断言，2 用例实测通过），静态比对已升级为**可执行门禁** |
 | **D-006** | **新增登记**（@Frontend 自查发现并已修） | **待验证** | 兼容容器 `.el-dialog__wrapper` 命中 EP 遗留 `position:fixed` 样式创建层叠上下文，把 `.el-overlay` 困在容器内，候选表格单元格（`z-index:1`）反盖模态框 → 「保存」按钮点不到；修复提交 `0403b29`（`position: static` 复位） |
 
@@ -273,7 +273,7 @@ grep -rn "owner\|created_by\|user_id" 04_后端项目/src/main/java/com/xiangmen
 |---|---|
 | 严重程度 | **致命** ｜ 阻断验收：**是** |
 | 责任人 | **@Frontend**（A1）主责，**@Backend**（A2）会签 |
-| 状态 | **待验证**（前端已修并实测通过；后端未运行，登录链路无法端到端验证） |
+| 状态 | **待验证**（前端已修并实测通过；**2026-12-06 复测：后端已在线**，剩余 2 例因测试账号未配置进 `AUTH_USERS` 而 pending —— 环境未就绪，非产品缺陷） |
 
 ### 现象
 
@@ -375,20 +375,23 @@ AssertionError: 登录请求体缺少 username 字段（后端 LoginRequest 要�
 前端已把请求体字段由 `email` 改为 `username`，并在表单文案中说明
 「后端登录契约字段为 username，此处填写的邮箱即作为 username 下发」。
 
-**E2E 复测实测结果**（前端 dev server 5173 在线，后端 8080 未启动）
+**E2E 复测实测结果**
 
-| 指标 | 上一轮（修复前） | 本轮（修复后） |
-|---|---|---|
-| 通过 / 失败 | 2 passed / 3 failed | **3 passed / 2 failed** |
-| `test_login_request_payload_uses_username_field` | **失败**：`expected { Object (email, password) } to have property 'username'` | **通过** ← D-004 核心证据已消除 |
-| `test_login_valid_credentials_enter_evaluate_page` | 失败 | 失败（后端未运行 → 登录无 token → 不跳转） |
-| `test_login_token_is_stored_in_localstorage` | 失败 | 失败（同上） |
-| `test_login_invalid_credentials_shows_error` | 通过 | 通过 |
-| `test_login_unauthenticated_redirects_to_login_with_redirect` | 通过 | 通过 |
+| 指标 | 第一轮（修复前） | 第二轮（修复后·2026-12-05） | **第三轮（2026-12-06·后端在线）** |
+|---|---|---|---|
+| 通过 / 失败 / 挂起 | 2 passed / 3 failed | 3 passed / 2 failed | **3 passed / 0 failed / 2 pending** |
+| `test_login_request_payload_uses_username_field` | **失败**：`expected { Object (email, password) } to have property 'username'` | **通过** ← D-004 核心证据已消除 | **通过**（连续第二轮实测通过） |
+| `test_login_valid_credentials_enter_evaluate_page` | 失败 | 失败（后端未运行 → 登录无 token → 不跳转） | **pending**（后端已在线；测试账号未配置 → 守卫按「环境未就绪」跳过） |
+| `test_login_token_is_stored_in_localstorage` | 失败 | 失败（同上） | **pending**（同上） |
+| `test_login_invalid_credentials_shows_error` | 通过 | 通过 | **通过**（`@no-auth`，不依赖测试账号） |
+| `test_login_unauthenticated_redirects_to_login_with_redirect` | 通过 | 通过 | **通过**（`@no-auth`，不依赖测试账号） |
 
-> **结论**：D-004 的**前端侧已实测修复**（请求体字段名与后端契约对齐，断言由失败转通过）。
-> 剩余 2 例失败的根因是**后端 8080 未运行**，属环境未就绪、非前端缺陷；
-> 后端联调后复跑 5/5 通过即可关闭本缺陷。
+> **结论**：D-004 的**前端侧已实测修复**（请求体字段名与后端契约对齐，断言由失败转通过，且已连续两轮实测通过）。
+> 剩余 2 例的阻塞点已从「后端 8080 未运行」转移到「**测试账号 `qa_tester` 未配置进后端 `AUTH_USERS`**」——
+> 登录接口实测返回 HTTP 401 / 业务码 3001，属**环境未就绪**、非产品缺陷。
+> 2026-12-06 起 E2E 已加**鉴权守卫**（见 `docs/runbook.md` 2.4），
+> 此类情况一律判 **pending（跳过）而非 failed**，不再把环境问题污染成缺陷记录。
+> @Backend 配置 `AUTH_USERS` 后复跑 5/5 通过即可关闭本缺陷。
 > **仍需 @Backend 会签**：`POST /api/v1/auth/login` 必须可签发真实 JWT（当前返回体需含 `roles` 声明，见 D-003）。
 
 ---

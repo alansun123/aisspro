@@ -69,6 +69,7 @@ if str(AI_SRC_DIR) not in sys.path:
     sys.path.insert(0, str(AI_SRC_DIR))
 
 from aisspro_ai.artifacts import bundle_exists, load_bundle  # noqa: E402
+from aisspro_ai.config import ARTIFACT_DIR  # noqa: E402
 from aisspro_ai.features import DIMENSION_CODES, FEATURE_COLUMNS  # noqa: E402
 from aisspro_ai.synthetic_data import (  # noqa: E402
     build_training_frame,
@@ -524,17 +525,31 @@ def _environment_info() -> Dict[str, Any]:
             packages[name] = str(getattr(module, "__version__", "unknown"))
         except Exception:  # noqa: BLE001 - 缺包只影响环境自述，不影响指标计算
             packages[name] = "not_installed"
+    libc_ver = platform.libc_ver()
+    libc_text = f"{libc_ver[0]} {libc_ver[1]}".strip() if libc_ver[0] else "unknown"
     return {
         "python": platform.python_version(),
         "platform": platform.platform(),
+        # **OS 才是分界**（macOS 与 Linux 的 libm 实现不同），架构不是：
+        # 同一 Dockerfile 构建的 linux/arm64 与 linux/amd64 产物已实测逐位一致。
+        "os": platform.system(),
+        "libc": libc_text,
         "packages": packages,
+        # **本次读取的产物目录** —— 由 AI_ARTIFACT_DIR 决定（aisspro_ai.config.ARTIFACT_DIR）。
+        # 与 models/train.py 的 --output-dir 是**两个不同的参数**：后者默认值不跟随本环境变量，
+        # 复现时必须让两者指向同一目录，否则会读到上一轮旧产物（见 docs/accuracy-ab-plan.md 9.1）。
+        "artifact_dir": str(ARTIFACT_DIR),
+        "artifact_source": (
+            "容器内现场重训（models/train.py --output-dir），**非** :8000 运行实例的产物"
+        ),
         "authoritative_env": (
             "Linux 容器（Python 3.12，依赖按 05_AI模型项目/requirements.txt 钉版），"
             "与 CI / ai.Dockerfile 一致"
         ),
         "note": (
             "同一份代码 / seed / 钉版下，XGBoost 指标在 macOS 与 Linux 有小幅差异"
-            "（LightGBM 跨 OS 完全一致）；规则臂为纯算法，跨 OS 完全不变"
+            "（LightGBM 跨 OS 完全一致）；规则臂为纯算法，跨 OS 完全不变；"
+            "跨架构（linux/arm64 与 linux/amd64）产物已实测逐位一致 —— 分界是 **操作系统**而非 CPU 架构"
         ),
     }
 
@@ -820,10 +835,14 @@ def main() -> int:
         "> 数据来源：**SYNTHETIC DATA**（seed=42）—— 结论仅验证方法学，"
         "**不可对标真实业务准确率**（甲方真实数据未提供）。",
         f"> 模型版本：`{bundle.model_version}` ｜ 测试集：{len(test_frame)} 条",
-        f"> 运行口径：{report['environment']['platform']} ｜ Python {report['environment']['python']}"
+        f"> 运行口径：{report['environment']['os']} / {report['environment']['libc']}"
+        f" ｜ {report['environment']['platform']} ｜ Python {report['environment']['python']}"
         f" ｜ xgboost {report['environment']['packages']['xgboost']}"
         f" / lightgbm {report['environment']['packages']['lightgbm']}"
         f" —— **权威口径为 Linux 容器**（macOS 与 Linux 的 XGBoost 指标有小幅差异）",
+        f"> 产物来源：{report['environment']['artifact_source']}",
+        f"> 产物目录：`{report['environment']['artifact_dir']}`"
+        f"（读哪份产物由 AI_ARTIFACT_DIR 决定，与 train.py --output-dir 是两个参数，须对齐）",
         "",
         "## 综合分误差（对真值加权综合分）",
         "",

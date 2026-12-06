@@ -20,6 +20,8 @@
   "environment": {
     "python": "3.12.16",
     "platform": "Linux-7.0.14-linuxkit-aarch64-with-glibc2.41",
+    "os": "Linux",
+    "libc": "glibc 2.41",
     "packages": {
       "numpy": "2.2.6",
       "pandas": "3.1.2",
@@ -28,8 +30,10 @@
       "lightgbm": "4.7.0",
       "scipy": "1.18.1"
     },
+    "artifact_dir": "/tmp/ai/models/artifacts",
+    "artifact_source": "容器内现场重训（models/train.py --output-dir），**非** :8000 运行实例的产物",
     "authoritative_env": "Linux 容器（Python 3.12，依赖按 05_AI模型项目/requirements.txt 钉版），与 CI / ai.Dockerfile 一致",
-    "note": "同一份代码 / seed / 钉版下，XGBoost 指标在 macOS 与 Linux 有小幅差异（LightGBM 跨 OS 完全一致）；规则臂为纯算法，跨 OS 完全不变"
+    "note": "同一份代码 / seed / 钉版下，XGBoost 指标在 macOS 与 Linux 有小幅差异（LightGBM 跨 OS 完全一致）；规则臂为纯算法，跨 OS 完全不变；跨架构（linux/arm64 与 linux/amd64）产物已实测逐位一致 —— 分界是 **操作系统**而非 CPU 架构"
   },
   "model_version": "xgb-loc-v1",
   "per_dimension": {

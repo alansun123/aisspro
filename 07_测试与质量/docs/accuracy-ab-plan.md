@@ -121,6 +121,16 @@
 > 不宣布模型胜出**。规则臂数值**跨 OS 完全不变**，说明口径切换只影响模型臂（XGBoost），
 > 不影响规则臂与判定逻辑 —— 可反证 harness 本身稳定。引用时以 `reports/ab/ab_report.*`
 > （Linux 口径产物）为准。
+>
+> **跨架构已实测排除**：同一 Dockerfile 构建的 linux/arm64 与 linux/amd64 产物逐位一致
+> → 需换口径时只换 OS，不换架构。
+>
+> **产物来源**：本次数值为**容器内现场重训**产物（复现命令见第九节）。
+> **2026-12-06 更正**：`:8000` 运行实例已重建为 `aisspro/ai:0.1.0`，其容器内
+> `reports/assets/confusion_matrix.png` 的 sha256 与仓库已提交的 Linux 基准图**逐位一致**
+> （`473b5986…57ef`，QA 独立复核）→ 运行实例与本轮 A/B 数字**已由同一产物支撑**，
+> 「旧镜像待 @DevOps 重建」的登记作废；但两者**采集路径不同**（A/B 为容器内现场重训），
+> 引用 A/B 数字时仍须注明来源。
 
 ### 4.1 误差与决策类（基于事前登记基线，结论依据）
 
@@ -170,6 +180,8 @@
 | **修订原因** | 事前登记的规则基线用**硬截断**饱和，基线臂 `competition` 维度只有 **124/600** 个唯一值、**43%** 样本同得 0 分，基线分辨力被并列结构削弱，**污染 Top-K 类排序指标**（Top-10 重合度）—— 属 **harness 缺陷**，不是指标挑选 |
 | **修订时点与来源** | **2026-12-05**，修订提交 **`4ecc5ce`**（文件 `07_测试与质量/ab/run_ab_test.py`；由 A3 会话提交，因文件在 A5 专属目录，按「目录归属看文件在谁的专属目录」的规则，内容保留、**归属权退回 A5**）。修订内容：规则基线饱和函数由硬截断 `clip(v/ref,0,1)` 改为严格单调递增 `v/(v+ref)`，参照点语义与规则权重**完全不变**，唯一差别是饱和函数 |
 | **口径切换 · Linux 权威环境** | **2026-12-06**，A3 钉死解释器 3.12 并按 Linux 重算指标（提交 **`95ca9ef`**，依赖钉版 `a34222c`）。同一份代码 / seed / 钉版下 **XGBoost 指标在 macOS 与 Linux 有小幅差异**（LightGBM 跨 OS 完全一致）→ 本轮 A/B 改在 Linux 容器（Python 3.12.16）内重训并实测。**新旧值并列留痕**：模型臂 MAE 3.0718 → **3.0237**、ΔMAE −4.6181 → **−4.6663**、CI [−5.0076, −4.2403] → **[−5.0692, −4.2827]**、两臂 ρ 0.7507/0.9137 → **0.7542/0.9126**；**规则臂 MAE 7.6899 跨 OS 完全不变**，证明口径切换只影响模型臂，harness 与判定逻辑本身稳定。**门槛未调、指标未换、结论未变** |
+| **跨架构一致性（已实测排除）** | 同一 `08_基础设施/docker/ai.Dockerfile` 分别构建 **linux/arm64** 与 **linux/amd64** 镜像并重训，产物**逐位一致**（metadata 与 metrics 全部相同，test mean R² 均 0.8172）→ **跨架构无差异**；真正的分界是**操作系统**（macOS 与 Linux 的 libm 实现差异）而非 CPU 架构。**故无需为架构再跑一次**（此前「建议在 x86_64 容器补跑」的建议据此撤回） |
+| **产物来源声明** | 本次 A/B 使用的产物为**容器内现场重训**（`models/train.py --output-dir`）。**2026-12-06 更正**：`:8000` 运行实例已重建为 `aisspro/ai:0.1.0`，其容器内混淆矩阵 sha256 与仓库已提交的 Linux 基准**逐位一致**（`473b5986…57ef`，QA 独立复核）→ 两者**由同一产物支撑**，原「旧镜像 `9f003a1117ec` / 待 @DevOps 重建」的登记作废；但采集路径不同（A/B 为现场重训），对外引用 A/B 数字时仍须注明来源，避免读者默认两者为同一次采集 |
 | **判定口径一致（未事后调整）** | MAE 结论仍用**事前登记的 5 分实用门槛**（`|ΔMAE| ≥ 5.0`），**未调门槛、未换指标、未改判据**；**Top-10 重合度仍只作独立指标**（`separate_metric_not_pre_registered`），不参与胜负判定 |
 | **结论不变** | MAE 判定 `statistically_significant_below_practical_threshold` → 总判定 **inconclusive，不宣布模型胜出**（\|ΔMAE\| = 4.6663，差门槛 0.3337 分） |
 | **新旧值并列保留** | Top-10 重合度 **0.00（事前登记基线）→ 0.10（修正版基线）**；0.00 是已向产品负责人汇报过的数字，故本文件 **4.2 / 5.3 / 5.5 与 README 同步保留新旧两值**（旧值 + 新值 + 修订原因），避免对外口径断裂 |
@@ -327,3 +339,50 @@ cd 07_测试与质量/ab
 |---|---|
 | `reports/ab/ab_report.json` | 全部指标、统计量、双结论与协议参数（含 harness 缺陷说明与并列/修正版双基线） |
 | `reports/ab/ab_report.md` | 可读摘要（含分维度并列表、Top-K 表、交叉分位、双结论分列） |
+
+### 9.1 两个易踩的坑（复现前必读）
+
+**坑 1 · 产物目录：写有两条路径，读只有一条。**
+
+**读（只有一条路）**：`ab/run_ab_test.py` **不提供产物目录参数** —— 它调用 `bundle_exists()` / `load_bundle()`
+且不传目录，最终落到 `aisspro_ai.config.ARTIFACT_DIR`（`config.py:50`），
+即 `_env_path("AI_ARTIFACT_DIR", DEFAULT_ARTIFACT_DIR)`。
+**能改变「A/B 读哪份产物」的只有环境变量 `AI_ARTIFACT_DIR`。**
+
+**写（有两条路，行为不同）**：
+
+| 触发方式 | 实际写入目录 | 是否跟随 `AI_ARTIFACT_DIR` |
+|---|---|---|
+| **裸跑** `python models/train.py` | `--output-dir` 默认值 = 硬编码 `DEFAULT_ARTIFACT_DIR`（`<05_AI模型项目>/models/artifacts`） | **否** —— 默认值不读环境变量 |
+| **pytest 兜底**：`tests/conftest.py` 在 `AISSPRO_AUTO_TRAIN=1` 且产物缺失时调用训练（`tests/conftest.py:64-65`） | 显式传 `--output-dir <config.ARTIFACT_DIR> --report-asset-dir <config.ARTIFACT_DIR>`（`tests/conftest.py:54-56`） | **是** —— `ARTIFACT_DIR` 就是 env 解析结果，与 A/B 读取目录**自动对齐** |
+
+> **后果（裸跑路径）**：只设 `AI_ARTIFACT_DIR` 而不显式传 `--output-dir` 时，训练写到的目录与 A/B 读的目录
+> **可能不是同一个**（是否相同取决于 `PROJECT_DIR` 是否恰好等于 env 值）
+> → A/B 会读到**上一轮的旧产物**，或直接报「未找到模型产物」。
+> 数字仍能出结果，**极易被误判为「已重训」**。
+> 第九节复现命令里两者都指向 `/tmp/ai/models/artifacts`，
+> **是因为显式写了 `--output-dir`，不是因为环境变量生效** —— 换目录时两处都要改。
+>
+> **不要反向误读**：并不是「设了 `AI_ARTIFACT_DIR`，裸跑训练也会跟着走」——
+> 只有 **conftest 兜底路径**才跟随，裸跑走的是硬编码默认。
+>
+> **反向的坑**：只设 `AI_ARTIFACT_DIR` 而**不设** `AISSPRO_AUTO_TRAIN` 时，兜底不触发；
+> 若此时 `AI_ARTIFACT_DIR` 指向空目录，`test_api` 的 18 条契约接口面用例会**全部 skip**
+> （CI 门禁已用 junitxml 断言 `skipped == 0`，见 DevOps 提交 `1c00eca`）。
+>
+> **复核办法**：看 `reports/ab/ab_report.json` 的 `environment.artifact_dir`（本次读取的产物目录），
+> 与 `environment.artifact_source`（产物来源声明）是否与预期一致。
+
+**坑 2 · `--report-asset-dir` 的默认值已改（提交 `4f4a1a8`），默认不再写仓库基准图。**
+
+| | 默认值 | 后果 |
+|---|---|---|
+| 改前 | `REPORT_ASSET_DIR` = `05_AI模型项目/reports/assets` | 该目录下的 `confusion_matrix.png` **已入库**，是按 Linux 口径生成的基准图；本机裸跑一次训练就会把它覆盖成 macOS 口径 → **污染仓库基准图** |
+| 改后 | `DEFAULT_ARTIFACT_DIR` = `models/artifacts`（整目录已 gitignore） | 默认写到产物目录，**不再动仓库**；仅在需要刷新已提交的 Linux 基准图时显式传 `reports/assets` |
+
+> 容器复现命令里的 `--report-asset-dir /tmp/ai/reports/assets` 是**刻意显式**的：
+> 容器内跑完训练会重新生成混淆矩阵图，需要落到与仓库基准图同一路径才可比。
+> **去掉这个参数不会报错，但基准图就不会被刷新**（写到产物目录去了）。
+
+**守则**：复现时把「产物目录」当成**两个必须对齐的参数**看 —— `--output-dir`（写）与 `AI_ARTIFACT_DIR`（读）；
+两者对齐、且 `environment.artifact_dir` 与预期一致之后，再看指标数字。

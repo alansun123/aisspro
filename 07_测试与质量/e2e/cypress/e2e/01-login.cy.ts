@@ -12,7 +12,8 @@
 
 /** 用例命名：test<方法名>_<场景>_<预期结果> */
 describe('E2E 登录与路由守卫', () => {
-  it('test_login_unauthenticated_redirects_to_login_with_redirect', () => {
+  // @no-auth：不需要「已配置的测试账号」—— 未登录访问被重定向，与账号无关
+  it('test_login_unauthenticated_redirects_to_login_with_redirect @no-auth', () => {
     // 未登录访问受保护页面 → 跳转登录页并携带 redirect
     cy.visit('/location/evaluate')
     cy.location('pathname', { timeout: 20000 }).should('include', '/login')
@@ -25,7 +26,9 @@ describe('E2E 登录与路由守卫', () => {
     cy.contains('.page-header, h1, .page-container').should('exist')
   })
 
-  it('test_login_request_payload_uses_username_field', () => {
+  // @no-auth：只校验请求体字段名（用真实账号会因账号未配置而拿不到成功响应，
+  // 但请求照发、字段照可断言）
+  it('test_login_request_payload_uses_username_field @no-auth', () => {
     // 回归断言：登录请求体必须含 username（后端 LoginRequest 契约字段）。
     // 缺陷 D-004：前端当前下发 email，与后端 username 不一致，真实登录必然 400。
     let payload: Record<string, unknown> | null = null
@@ -50,7 +53,8 @@ describe('E2E 登录与路由守卫', () => {
     })
   })
 
-  it('test_login_invalid_credentials_shows_error', () => {
+  // @no-auth：故意用错误口令，与测试账号是否配置无关
+  it('test_login_invalid_credentials_shows_error @no-auth', () => {
     cy.visit('/login')
     cy.get('input[placeholder="请输入邮箱"]').type('no_such_user_at_all')
     cy.get('input[placeholder="请输入密码"]').type('wrong-password', { log: false })

@@ -47,9 +47,20 @@ cd 05_AI模型项目
 常用参数：
 
 ```bash
+# 只重写产物目录（默认行为，不会碰 reports/assets）
 .venv/bin/python models/train.py --n-samples 5000 --seed 42
+
+# 仅在需要刷新已提交的 Linux 基准图时显式指定（会覆盖 reports/assets/confusion_matrix.png）
 .venv/bin/python models/train.py --output-dir models/artifacts --report-asset-dir reports/assets
 ```
+
+> **`--report-asset-dir` 的默认值是产物目录 `models/artifacts/`，不是 `reports/assets/`**
+> （Chief 裁决 2026-12-06）。
+> `reports/assets/confusion_matrix.png` 是按 **Linux 口径**生成的基准图并已入库；本机
+> （macOS）裸跑一次训练会得到 macOS 口径的数值，若默认写进 `reports/assets/` 就会
+> **静默覆盖基准图**。因此本地复跑训练**只重写产物目录**，不改动 `reports/assets` 的
+> Linux 基准图；确需刷新基准图时必须显式传参，且应在 **Linux 容器**内执行。
+> 显式指向 `reports/assets` 时脚本会打印 `⚠ 正在覆盖仓库内已提交的 …` 提示。
 
 ### 产物清单（默认目录 `models/artifacts/`）
 
@@ -59,7 +70,8 @@ cd 05_AI模型项目
 | `metadata.json` | 模型元信息：版本、算法、特征规格、指标、风险阈值、特征重要性 | ❌ 已 gitignore |
 | `metrics.json` | 与 `metadata.json` 同源的评估指标快照 | ❌ 已 gitignore |
 | `synthetic_dataset.csv` | 本次训练所用的合成数据集（`data_source=SYNTHETIC`） | ❌ 已 gitignore |
-| `../reports/assets/confusion_matrix.png` | 混淆矩阵图 | ✅ 入库 |
+| `confusion_matrix.png` | 混淆矩阵图（**默认写入产物目录**） | ❌ 已 gitignore |
+| `../reports/assets/confusion_matrix.png` | 混淆矩阵图 **Linux 口径基准图**，仅在显式传 `--report-asset-dir` 时刷新 | ✅ 入库 |
 
 > `metadata.json` 中的 `feature_columns` 会被服务端用于校验模型与代码的一致性；
 > 若特征列与当前代码不符，服务会拒绝启动并提示重新训练，避免静默错位。

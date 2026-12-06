@@ -17,15 +17,18 @@ S3 批量 1000   半径内 1000+ POI 时，POI 查询与评估仍在 SLA 内
 from __future__ import annotations
 
 import json
+import os
 import statistics
 import time
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List
 
 import pytest
 
 from factories.evaluate_factory import evaluate_request
+from qa_env import AI_URL, BACKEND_URL, DB_NAME
 
 pytestmark = [pytest.mark.perf, pytest.mark.requires_backend]
 
@@ -34,6 +37,19 @@ POI_QUERY_PATH = "/api/v1/data/poi"
 
 #: 报告输出目录
 REPORT_DIR = Path(__file__).resolve().parents[1] / "reports" / "performance"
+
+#: **后端实际连接**的数据库名（与 performance/conftest.py 同一口径，供产物自述）。
+BACKEND_DB_NAME = os.environ.get("AISS_BACKEND_DB_NAME", DB_NAME)
+
+#: 运行环境与口径声明（Chief 2026-12-06 要求，写入每一个性能产物）。
+#:
+#: **本地开发栈 · 非生产拓扑 · 仅作 Sprint 1 回归基线** ——
+#: 合同性能验收（≤5s）必须在**交付环境**复跑，**本地数字不作验收结论**。
+PERF_ENVIRONMENT_NOTE: Dict[str, Any] = {
+    "environment": "本地单节点开发栈（Docker Compose，本机 127.0.0.1 直连）",
+    "topology_note": "本地开发栈 · 非生产拓扑 · 仅作 Sprint 1 回归基线",
+    "acceptance_note": "合同性能验收（≤5s）须在交付环境复跑；本地数字不作验收结论",
+}
 
 
 def _percentile(values: List[float], percentile: float) -> float:
@@ -80,6 +96,10 @@ def _summarize(durations: List[float], errors: int) -> Dict[str, Any]:
 def _write_report(name: str, payload: Dict[str, Any]) -> Path:
     """把实测结果落盘。
 
+    **每个性能产物都强制携带运行环境声明**（Chief 2026-12-06 要求）：
+    本地开发栈跑出来的数字**不得**被当作交付环境的验收结论。
+    声明写在这一处（唯一出口），确保后续新增场景不会漏标。
+
     Args:
         name: 报告文件名（不含扩展名）。
         payload: 报告内容。
@@ -88,6 +108,18 @@ def _write_report(name: str, payload: Dict[str, Any]) -> Path:
         报告路径。
     """
     REPORT_DIR.mkdir(parents=True, exist_ok=True)
+    payload = {
+        **PERF_ENVIRONMENT_NOTE,
+        "backend_url": BACKEND_URL,
+        "backend_db": BACKEND_DB_NAME,
+        "ai_service_url": AI_URL,
+        "ai_artifact_source": (
+            f"{AI_URL} 运行实例产物（aisspro/ai:0.1.0，与已提交的 Linux 基准一致）；"
+            "非 A/B 容器内重训产物 —— A/B 口径见 docs/accuracy-ab-plan.md"
+        ),
+        "measured_at": datetime.now().astimezone().isoformat(timespec="seconds"),
+        **payload,
+    }
     path = REPORT_DIR / f"{name}.json"
     path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
     return path
