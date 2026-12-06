@@ -1,43 +1,30 @@
 # =============================================================================
-# AISSPRO 后端服务镜像
+# 【指针文件 · 不可用于构建】AISSPRO 后端服务镜像
 #
-# 构建（在 04_后端项目/ 下执行）：
-#   docker build -t aisspro-backend:0.1.0 .
+# 本文件已于 2026-12-06（A2 Backend）降级为指针说明，**不包含任何构建阶段**。
+# 直接执行 `docker build .` 或 `docker build -f 04_后端项目/Dockerfile .` 会以
+# 「no build stage in current context」失败 —— 这是刻意保留的显式信号。
 #
-# 运行（密钥一律通过环境变量注入，禁止写入镜像）：
-#   docker run --rm -p 8080:8080 \
-#     -e POSTGRES_HOST=host.docker.internal \
-#     -e POSTGRES_PASSWORD=... \
-#     -e JWT_SECRET=... \
-#     -e AUTH_USERS='admin:$2a$10$...' \
-#     -e AI_SERVICE_URL=http://host.docker.internal:8000 \
-#     aisspro-backend:0.1.0
+# -----------------------------------------------------------------------------
+# 镜像构建的唯一事实来源（SSOT）：
+#     08_基础设施/docker/backend.Dockerfile
 #
-# 镜像制作与编排由 @DevOps（08_基础设施）负责，本文件仅提供可构建的最小镜像。
+# 构建上下文**必须是仓库根**（不是 04_后端项目/）：
+#
+#     cd <仓库根>
+#     docker build -f 08_基础设施/docker/backend.Dockerfile -t aisspro/backend:0.1.0 .
+#
+# 原因：SSOT 内的 COPY 指令按仓库根相对路径书写
+#     COPY 04_后端项目/pom.xml ./
+#     COPY 04_后端项目/src ./src
+# 若把上下文设成 04_后端项目/，上述路径将无法解析。
+#
+# 配套 .dockerignore：08_基础设施/docker/backend.Dockerfile.dockerignore
+# 镜像编排：        08_基础设施/docker/docker-compose.full.yml
+# CI 构建与审计：   .github/workflows/ci.yml（Build Images / Image Audit 两步）
+# 归属：            镜像制作与编排由 @DevOps（08_基础设施）负责。
+#
+# 降级原因：本文件原先按「目录上下文」书写（`COPY pom.xml ./`、`COPY src ./src`），
+# 与仓库根上下文的 SSOT 不兼容，会误导后续开发者按错误上下文构建出与 CI 不一致的镜像。
+# 保留文件而非删除，是为了让历史引用（文档、笔记中的路径）仍能落到明确说明上。
 # =============================================================================
-
-FROM maven:3.9-eclipse-temurin-17 AS build
-WORKDIR /build
-
-# 先拷贝 pom 以充分利用 Docker 层缓存
-COPY pom.xml .
-RUN mvn -B -q dependency:go-offline
-
-COPY src ./src
-RUN mvn -B -q clean package -DskipTests
-
-FROM eclipse-temurin:17-jre-jammy
-WORKDIR /app
-
-ENV TZ=Asia/Shanghai \
-    SPRING_PROFILES_ACTIVE=local \
-    JAVA_OPTS="-XX:MaxRAMPercentage=75 -XX:+UseContainerSupport"
-
-COPY --from=build /build/target/aisspro-backend-*.jar /app/app.jar
-
-EXPOSE 8080
-
-HEALTHCHECK --interval=30s --timeout=5s --start-period=40s --retries=3 \
-    CMD curl -fsS http://localhost:8080/actuator/health || exit 1
-
-ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar /app/app.jar"]

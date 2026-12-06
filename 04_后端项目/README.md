@@ -237,7 +237,7 @@
 ### 1. 起一个可运行环境（一条龙：PostGIS + 后端）
 
 ```bash
-cd 04_后端项目
+cd AISSPRO   # 仓库根 —— 后端镜像的构建上下文必须是仓库根，不是 04_后端项目/
 
 # 1) 起数据库（PostGIS 3.4，密码仅供本地演示）
 docker network create aisspro-e2e
@@ -245,8 +245,8 @@ docker run -d --name aisspro-pg --network aisspro-e2e \
   -e POSTGRES_PASSWORD=dev_only_change_me -e POSTGRES_DB=aisspro \
   postgis/postgis:15-3.4
 
-# 2) 构建后端镜像
-docker build -t aisspro-backend:test .
+# 2) 构建后端镜像（SSOT = 08_基础设施/docker/backend.Dockerfile）
+docker build -f 08_基础设施/docker/backend.Dockerfile -t aisspro-backend:test .
 
 # 3) 起后端（Flyway 自动执行 V1~V3 迁移）
 docker run -d --name aisspro-backend --network aisspro-e2e -p 8080:8080 \
@@ -284,14 +284,16 @@ docker run --rm --name aisspro-backend-qa -p 8080:8080 \
   mvn -q spring-boot:run
 ```
 
-- 演示账号与 A5 的 `qa_env.py` 对齐：`qa_tester` / `Qa@Test2026`、`qa_tester_b` / `Qa@Test2026b`
-  （上表只给 BCrypt 哈希，明文口令不写入仓库）；
+- 演示账号与 A5 的 `qa_env.py` 对齐：账号 `qa_tester`（ADMIN）、`qa_tester_b`（USER）；
+  **明文口令不写入本仓库**，取用方式见本地 `.env` / 运行栈 `AUTH_USERS`
+  （上表只给 BCrypt 哈希）；
 - **角色映射**：`qa_tester` → **ADMIN**（前端 E2E 的「取消收藏」走 `DELETE`，该接口仅 ADMIN 可用），
   `qa_tester_b` → **USER**（用于复现 3002 越权路径）；
   A5 自签令牌若要调 `DELETE /api/v1/locations/{id}`，`roles` 需为 `["ADMIN"]`；
 - 后端启动后 `GET /actuator/health` 返回 `UP` 即就绪；Flyway 自动执行 V1~V3 迁移；
 - 全栈（PostGIS + Redis + MinIO + ES + AI 服务 + 后端 + 前端）由 A6 的
-  `08_基础设施/docker/docker-compose.full.yml` 一键拉起，后端镜像构建上下文即本目录。
+  `08_基础设施/docker/docker-compose.full.yml` 一键拉起；后端镜像的**构建上下文是仓库根**
+  （SSOT `08_基础设施/docker/backend.Dockerfile`），不是本目录。
 
 ### 2. 角色账号怎么配
 
@@ -307,24 +309,31 @@ AUTH_USERS=username:bcryptHash[:ROLE],username2:bcryptHash[:ROLE]
 
 | 账号 | 角色 | 口令 | 用途 |
 |---|---|---|---|
-| `admin` | `ADMIN` | `Aisspro@2026` | 管理操作（删除方案）、演示「保存方案 → 方案对比」 |
-| `viewer` | `USER` | `Viewer@2026` | 普通用户，复现越权 3002 |
+| `admin` | `ADMIN` | 见本地 `.env` / 运行栈 `AUTH_USERS` | 管理操作（删除方案）、演示「保存方案 → 方案对比」 |
+| `viewer` | `USER` | 见本地 `.env` / 运行栈 `AUTH_USERS` | 普通用户，复现越权 3002 |
 
+> **明文口令不入库**：本仓库为公开仓库，演示口令一律不写入任何受版本控制的文件。
+> 口令取用方式：本地 `.env`（`cp .env.example .env.local` 后自行填写）或运行栈注入的
+> `AUTH_USERS`；两者都只承载 BCrypt 哈希。
 > 演示口令为**本地开发用弱口令**，禁止用于测试 / 生产环境；生产一律用环境变量注入
 > `AUTH_USERS` 与 `JWT_SECRET`。
 
 ### 3. 3002 怎么复现（越权 = USER 调 ADMIN-only 的删除）
 
 ```bash
+# 口令取自本地 .env / 运行栈 AUTH_USERS（明文口令不写入仓库）
+#   export VIEWER_PASSWORD='<本地 viewer 口令>'
+#   export ADMIN_PASSWORD='<本地 admin 口令>'
+
 # 1) 用普通账号登录，取 USER 令牌
 USER_TOKEN=$(curl -s -X POST http://127.0.0.1:8080/api/v1/auth/login \
   -H 'Content-Type: application/json' \
-  -d '{"username":"viewer","password":"Viewer@2026"}' | python3 -c 'import sys,json;print(json.load(sys.stdin)["data"]["token"])')
+  -d "{\"username\":\"viewer\",\"password\":\"$VIEWER_PASSWORD\"}" | python3 -c 'import sys,json;print(json.load(sys.stdin)["data"]["token"])')
 
 # 2) 先用管理员建一个方案
 ADMIN_TOKEN=$(curl -s -X POST http://127.0.0.1:8080/api/v1/auth/login \
   -H 'Content-Type: application/json' \
-  -d '{"username":"admin","password":"Aisspro@2026"}' | python3 -c 'import sys,json;print(json.load(sys.stdin)["data"]["token"])')
+  -d "{\"username\":\"admin\",\"password\":\"$ADMIN_PASSWORD\"}" | python3 -c 'import sys,json;print(json.load(sys.stdin)["data"]["token"])')
 PLAN_ID=$(curl -s -X POST http://127.0.0.1:8080/api/v1/locations \
   -H "Authorization: Bearer $ADMIN_TOKEN" -H 'Content-Type: application/json' \
   -d '{"name":"复现3002用方案","longitude":121.4737,"latitude":31.2304,"brand_type":"餐饮","budget_per_sqm":800}' \
@@ -376,19 +385,29 @@ docker run --rm -v "$PWD":/w -w /w maven:3.9-eclipse-temurin-17 mvn verify
 
 > 首次拉取 `maven:3.9-eclipse-temurin-17` 镜像较慢属正常。
 >
+> **镜像构建不在本目录**：本目录的 `Dockerfile` 已降级为**指针说明**（不含构建阶段，
+> 直接 `docker build` 会失败并给出提示）。镜像 SSOT 为
+> `08_基础设施/docker/backend.Dockerfile`，构建上下文必须是**仓库根**：
+> ```bash
+> cd <仓库根>
+> docker build -f 08_基础设施/docker/backend.Dockerfile -t aisspro/backend:0.1.0 .
+> ```
+> 本节命令只负责**编译与测试**（Maven），不产出镜像。
+>
 > **缓存提示**：反复构建时可挂载独立的 Maven 缓存卷，避免每次重新下载依赖：
 > ```bash
 > docker run --rm -v "$PWD":/w -v aisspro-m2:/root/.m2 -w /w maven:3.9-eclipse-temurin-17 mvn -B clean verify
 > ```
 
-### 实测覆盖率（JaCoCo 0.8.12，2026-12-05 由 `mvn verify` 生成，非估算）
+### 实测覆盖率（JaCoCo 0.8.12，2026-12-06 由 `mvn verify` 生成，非估算）
 
 | 范围 | 行覆盖率 | 指令覆盖率 | 分支覆盖率 |
 |---|---|---|---|
-| **核心逻辑包**（`location.service` / `common.util` / `common.exception` / `ai` / `security`，门禁范围） | **96.17%**（653/679） | 96.11% | 76.19% |
-| 全项目（含 DTO / 实体 / 配置类） | 81.10% | 82.44% | 68.39% |
+| **核心逻辑包**（`location.service` / `common.util` / `common.exception` / `ai` / `security`，门禁范围） | **96.18%**（654/680） | 96.11% | 76.19% |
+| 全项目（含 DTO / 实体 / 配置类） | 81.26% | 82.64% | 68.59% |
 
-- 单元测试 **133 个用例全部通过**（`Tests run: 133, Failures: 0, Errors: 0, Skipped: 0`）。
+- 单元测试 **149 个用例全部通过**（`Tests run: 149, Failures: 0, Errors: 0, Skipped: 0`），
+  其中 D-008 新增 16 个（`JacksonCoercionConfigTest` 8 个 + `LocationCoercionControllerTest` 8 个）。
 - 门禁：`mvn verify` 阶段 JaCoCo `check` 规则对上述核心包强制 **LINE COVEREDRATIO ≥ 0.80**，
   不达标直接构建失败（实测输出：`All coverage checks have been met.`）。
 
@@ -444,6 +463,25 @@ docker run --rm -p 8080:8080 \
 > **AI 服务不可用时优雅降级**：返回 `code=5002` + 明确提示，HTTP 503。
 > **绝不静默返回假数据**，不返回未经 AI 评分的候选点位。
 
+### 请求体类型不匹配口径（D-008，2026-12-06）
+
+请求体反序列化**关闭标量强制转换**：数值 / 布尔字段只接受 JSON 原生数字与布尔类型。
+
+| 请求写法 | 结果 |
+|---|---|
+| `"budget_per_sqm": 800` | ✅ 200 |
+| `"budget_per_sqm": "800"`（字符串数字） | ❌ HTTP 400 + `code=4001` |
+| `"budget_per_sqm": "abc"`（非数字字符串） | ❌ HTTP 400 + `code=4001` |
+| `"weights": { "traffic": "0.3" }` | ❌ HTTP 400 + `code=4001` |
+
+- 实现：`config/JacksonCoercionConfig.java`（`Jackson2ObjectMapperBuilderCustomizer`，
+  对 `LogicalType.Integer / Float / Boolean` 把 `CoercionInputShape.String` 设为 `CoercionAction.Fail`）。
+- 响应体统一为 `{"code":4001,"details":"请求体格式错误或字段类型不匹配",...}`，
+  与「非数字字符串」走同一条 `HttpMessageNotReadableException` 路径。
+- **不影响**：响应序列化、文本字段、查询串参数（`@RequestParam` 走 Spring `ConversionService`）。
+- 说明：冻结契约未声明「类型不匹配必须 4xxx」，本条为**实现口径统一**；
+  是否写入对外规格文档由产品负责人裁决，本轮未改动 `docs/openapi.yaml`。
+
 ---
 
 ## 七·一、D-003 端到端实测记录（2026-12-05，真实镜像 + 真实 PostGIS + 契约桩 AI）
@@ -467,7 +505,7 @@ docker run --rm -p 8080:8080 \
 `latest_score` 字段）、详情、USER 删除 → 403 / 3002、ADMIN 删除 → 200 + 删除前快照、
 软删后详情 → 404 / 2001、软删后列表不含该方案、**软删落库行保留且 `is_deleted=true`**、
 **无 `roles` 声明的令牌 → 403 / 3002**、未认证 → 401 / 3001。
-单元测试同期 **133 个用例全绿**，`mvn verify` 的 JaCoCo 门禁通过（`All coverage checks have been met.`）。
+单元测试同期 **149 个用例全绿**，`mvn verify` 的 JaCoCo 门禁通过（`All coverage checks have been met.`）。
 
 > **联调提示**：A5 的隔离库必须是**干净库**。若沿用留有历史数据的库，首轮冒烟的 `pagination.total`
 > 会把旧行一并计入（不影响功能，但会影响断言），这是本轮实测踩到过的坑。
