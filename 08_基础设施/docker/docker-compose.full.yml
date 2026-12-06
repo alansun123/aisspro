@@ -77,7 +77,7 @@ services:
       POSTGRES_PORT: 5432
       POSTGRES_DB: ${POSTGRES_DB:-aisspro}
       POSTGRES_USER: ${POSTGRES_USER:-aisspro}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-dev_only_change_me}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
       # 缓存
       REDIS_HOST: redis
       REDIS_PORT: 6379
@@ -85,7 +85,7 @@ services:
       # 对象存储（MinIO 兼容 S3）
       MINIO_ENDPOINT: http://minio:9000
       MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:-minioadmin}
-      MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-minioadmin}
+      MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-}
       MINIO_BUCKET: ${MINIO_BUCKET:-aisspro}
       # 检索
       ELASTICSEARCH_URL: http://elasticsearch:9200
@@ -95,7 +95,7 @@ services:
       MODEL_VERSION: ${MODEL_VERSION:-xgb-loc-v1}
       # 鉴权与限流（弱开发口令；生产由 K8s Secret 注入）
       # JWT_SECRET 必须 ≥ 32 字节（HS256 最小密钥长度），否则后端启动即失败
-      JWT_SECRET: ${JWT_SECRET:-dev_only_change_me_jwt_secret_min_32_bytes}
+      JWT_SECRET: ${JWT_SECRET:-}
       # 登录用户：username:bcryptHash[:ROLE]，ROLE 取 ADMIN / USER，省略时默认 USER。
       # 真值由 .env 注入（compose 不再内置口令/哈希）；未提供时留空，
       # 届时后端回落到 application-local.yml 的源码默认值。
@@ -140,7 +140,7 @@ services:
       API_UPSTREAM: http://backend:8080
       TZ: ${TZ:-Asia/Shanghai}
     ports:
-      - "127.0.0.1:${FRONTEND_HOST_PORT:-5173}:80"
+      - "127.0.0.1:${FRONTEND_HOST_PORT:-15173}:80"
     # 非 root 用户绑定 80 端口所需能力
     cap_add:
       - NET_BIND_SERVICE
