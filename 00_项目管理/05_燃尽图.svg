@@ -39,12 +39,12 @@
 <line x1="62.0" y1="146.0" x2="62.0" y2="464.0" stroke="#42526E" stroke-width="1.5"/>
 <line x1="186.6" y1="146.0" x2="186.6" y2="464.0" stroke="#DE350B" stroke-width="1.5" stroke-dasharray="3 3"/><text x="186.6" y="138.0" text-anchor="middle" font-size="11" font-weight="600" fill="#DE350B">今天</text>
 <line x1="62.0" y1="193.7" x2="934.0" y2="464.0" stroke="#97A0AF" stroke-width="2" stroke-dasharray="6 5"/>
-<polyline points="186.6,241.4 311.1,289.1 435.7,336.8 560.3,384.5 684.9,432.2 809.4,464.0" fill="none" stroke="#FF8B00" stroke-width="2" stroke-dasharray="2 4"/>
-<polyline points="62.0,193.7 186.6,241.4" fill="none" stroke="#0052CC" stroke-width="2.5"/>
+<polyline points="186.6,257.3 311.1,320.9 435.7,384.5 560.3,448.1 684.9,464.0" fill="none" stroke="#FF8B00" stroke-width="2" stroke-dasharray="2 4"/>
+<polyline points="62.0,193.7 186.6,257.3" fill="none" stroke="#0052CC" stroke-width="2.5"/>
 <circle cx="62.0" cy="193.7" r="4.5" fill="#0052CC" stroke="#fff" stroke-width="1.5"/>
 <text x="62.0" y="183.7" text-anchor="middle" font-size="12" font-weight="700" fill="#0052CC">17</text>
-<circle cx="186.6" cy="241.4" r="4.5" fill="#0052CC" stroke="#fff" stroke-width="1.5"/>
-<text x="186.6" y="231.4" text-anchor="middle" font-size="12" font-weight="700" fill="#0052CC">14</text>
+<circle cx="186.6" cy="257.3" r="4.5" fill="#0052CC" stroke="#fff" stroke-width="1.5"/>
+<text x="186.6" y="247.3" text-anchor="middle" font-size="12" font-weight="700" fill="#0052CC">13</text>
 <rect x="24" y="528" width="912" height="32" rx="4" fill="#F4F5F7"/>
-<text x="38" y="549" font-size="12" fill="#172B4D">已消减 3 / 17　·　当前速率 3 个/天　·　C 跳过用例（当前 4 条）单位与量级不同，单独成图，不混入本图</text>
+<text x="38" y="549" font-size="12" fill="#172B4D">已消减 4 / 17　·　当前速率 4 个/天　·　C 跳过用例（当前 4 条）单位与量级不同，单独成图，不混入本图</text>
 </svg>
