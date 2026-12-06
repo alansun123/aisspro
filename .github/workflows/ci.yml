@@ -59,6 +59,15 @@ jobs:
       - name: 检出代码
         uses: actions/checkout@v4
 
+      # ---- Python 解释器统一钉 3.12（Chief 裁决，与 ai.Dockerfile 的 python:3.12-slim 一致）----
+      # runner 默认解释器随镜像升级（已实测 3.14 下 AI 依赖解析冲突），
+      # 此处固定为 3.12，消除「本地 / CI / 镜像」三处解释器漂移。
+      # 本 job 后续所有 Python 步骤（AI 风格检查）均使用该解释器。
+      - name: 固定 Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
       # ---- 前端：ESLint + Prettier ----
       - name: 前端 ESLint
         working-directory: 03_前端项目
@@ -69,15 +78,39 @@ jobs:
           pnpm lint
           pnpm format:check
 
-      # ---- 后端：编译期静态检查（maven 容器，不装 JDK） ----
+      # ---- Maven 依赖缓存（~/.m2 挂进容器，跨 run 复用）----
+      - name: 缓存 Maven 依赖
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository
+          key: ${{ runner.os }}-m2-${{ hashFiles('04_后端项目/pom.xml') }}
+          restore-keys: |
+            ${{ runner.os }}-m2-
+
+      # ---- 后端：编译期静态检查（maven 容器，不装 JDK）----
       - name: 后端编译与规范检查
         working-directory: 04_后端项目
         run: |
-          docker run --rm \
-            -v "$PWD":/w -w /w \
-            -e MAVEN_CONFIG=/tmp/.m2 \
-            maven:3.9-eclipse-temurin-17 \
-            mvn -B -q verify -DskipTests
+          set -uo pipefail
+          mkdir -p "$HOME/.m2/repository"
+          for attempt in 1 2 3; do
+            echo "::group::maven 第 ${attempt} 次尝试"
+            if docker run --rm \
+                -v "$PWD":/w -w /w \
+                -v "$HOME/.m2":/root/.m2 \
+                maven:3.9-eclipse-temurin-17 \
+                mvn -B -q verify -DskipTests; then
+              echo "::endgroup::"
+              sudo -n chown -R "$(id -u):$(id -g)" "$HOME/.m2" || true
+              exit 0
+            fi
+            echo "::endgroup::"
+            echo "::warning::maven 第 ${attempt} 次失败（Central 瞬时解析失败等），$((attempt * 15))s 后重试"
+            sleep $((attempt * 15))
+          done
+          sudo -n chown -R "$(id -u):$(id -g)" "$HOME/.m2" || true
+          echo "::error::maven 连续 3 次失败"
+          exit 1
 
       # ---- AI：Black + isort + flake8 ----
       - name: AI 代码风格检查
@@ -100,16 +133,46 @@ jobs:
       - name: 检出代码
         uses: actions/checkout@v4
 
+      # ---- Python 解释器统一钉 3.12（Chief 裁决）----
+      # 本 job 的 AI 单元测试与数据工程单元测试均使用该解释器。
+      - name: 固定 Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: 缓存 Maven 依赖
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository
+          key: ${{ runner.os }}-m2-${{ hashFiles('04_后端项目/pom.xml') }}
+          restore-keys: |
+            ${{ runner.os }}-m2-
+
       - name: 后端单元测试（maven 容器）
         working-directory: 04_后端项目
         run: |
-          docker run --rm \
-            -v "$PWD":/w -w /w \
-            -e MAVEN_CONFIG=/tmp/.m2 \
-            maven:3.9-eclipse-temurin-17 \
-            mvn -B test \
-              -Dsurefire.failIfNoTests=true \
-              -Dfailsafe.failIfNoTests=true
+          set -uo pipefail
+          mkdir -p "$HOME/.m2/repository"
+          for attempt in 1 2 3; do
+            echo "::group::maven 第 ${attempt} 次尝试"
+            if docker run --rm \
+                -v "$PWD":/w -w /w \
+                -v "$HOME/.m2":/root/.m2 \
+                maven:3.9-eclipse-temurin-17 \
+                mvn -B test \
+                  -Dsurefire.failIfNoTests=true \
+                  -Dfailsafe.failIfNoTests=true; then
+              echo "::endgroup::"
+              sudo -n chown -R "$(id -u):$(id -g)" "$HOME/.m2" || true
+              exit 0
+            fi
+            echo "::endgroup::"
+            echo "::warning::maven 第 ${attempt} 次失败（Central 瞬时解析失败等），$((attempt * 15))s 后重试"
+            sleep $((attempt * 15))
+          done
+          sudo -n chown -R "$(id -u):$(id -g)" "$HOME/.m2" || true
+          echo "::error::maven 连续 3 次失败"
+          exit 1
 
       - name: 前端单元测试
         working-directory: 03_前端项目
@@ -214,6 +277,20 @@ jobs:
       - name: 检出代码
         uses: actions/checkout@v4
 
+      # ---- Python 解释器统一钉 3.12（Chief 裁决）----
+      - name: 固定 Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: 缓存 Maven 依赖
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository
+          key: ${{ runner.os }}-m2-${{ hashFiles('04_后端项目/pom.xml') }}
+          restore-keys: |
+            ${{ runner.os }}-m2-
+
       - name: PostGIS 可用性校验
         run: |
           docker run --rm --network host \
@@ -230,16 +307,32 @@ jobs:
       - name: 后端集成测试（Flyway 迁移 + Repository）
         working-directory: 04_后端项目
         run: |
-          docker run --rm \
-            -v "$PWD":/w -w /w \
-            --network host \
-            -e POSTGRES_HOST=localhost -e POSTGRES_PORT=5432 \
-            -e POSTGRES_DB=aisspro_test -e POSTGRES_USER=aisspro \
-            -e POSTGRES_PASSWORD=ci_only_ephemeral_pw \
-            maven:3.9-eclipse-temurin-17 \
-            mvn -B verify \
-              -Dsurefire.failIfNoTests=true \
-              -Dfailsafe.failIfNoTests=true
+          set -uo pipefail
+          mkdir -p "$HOME/.m2/repository"
+          for attempt in 1 2 3; do
+            echo "::group::maven 第 ${attempt} 次尝试"
+            if docker run --rm \
+                -v "$PWD":/w -w /w \
+                -v "$HOME/.m2":/root/.m2 \
+                --network host \
+                -e POSTGRES_HOST=localhost -e POSTGRES_PORT=5432 \
+                -e POSTGRES_DB=aisspro_test -e POSTGRES_USER=aisspro \
+                -e POSTGRES_PASSWORD=ci_only_ephemeral_pw \
+                maven:3.9-eclipse-temurin-17 \
+                mvn -B verify \
+                  -Dsurefire.failIfNoTests=true \
+                  -Dfailsafe.failIfNoTests=true; then
+              echo "::endgroup::"
+              sudo -n chown -R "$(id -u):$(id -g)" "$HOME/.m2" || true
+              exit 0
+            fi
+            echo "::endgroup::"
+            echo "::warning::maven 第 ${attempt} 次失败（Central 瞬时解析失败等），$((attempt * 15))s 后重试"
+            sleep $((attempt * 15))
+          done
+          sudo -n chown -R "$(id -u):$(id -g)" "$HOME/.m2" || true
+          echo "::error::maven 连续 3 次失败"
+          exit 1
 
       - name: 数据工程集成测试
         working-directory: 06_数据工程
