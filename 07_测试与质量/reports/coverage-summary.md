@@ -4,8 +4,8 @@
 
 ## 一、验收用例覆盖率（合同「测试用例覆盖率 100%」口径）
 
-* 验收路径：**17 / 17** 条完全覆盖
-* 对应用例：**72 / 72** 已存在并被收集（覆盖率 **100.0%**）
+* 验收路径：**22 / 22** 条完全覆盖
+* 对应用例：**89 / 89** 已存在并被收集（覆盖率 **100.0%**）
 
 | 编号 | 验收路径 | 用例数 | 已覆盖 | 缺失 |
 |---|---|---|---|---|
@@ -24,29 +24,35 @@
 | AC-13 | 半径圈查询走 GiST 空间索引（500m / 1km / 3km） | 3 | 3 | — |
 | AC-14 | 接口 3 数据查询（GET /api/v1/data/poi）含分页与 data_source | 2 | 2 | — |
 | AC-15 | 三张冻结表的类型、约束、触发器、幂等性与枚举取值域 | 12 | 12 | — |
-| AC-16 | 坐标纠偏 WGS84 / GCJ-02 / BD-09 互转正确 | 4 | 4 | — |
+| AC-16 | 坐标纠偏 WGS84 / GCJ-02 / BD-09 互转正确 | 6 | 6 | — |
 | AC-17 | 响应 data_source 如实标注 FIXTURE / LIVE，合成数据不得标 LIVE | 5 | 5 | — |
+| AC-18 | 方案列表接口 GET /api/v1/locations：分页 + 元素内嵌最近一次评分 latest_score（切片范围内补齐） | 3 | 3 | — |
+| AC-19 | 方案删除接口 DELETE /api/v1/locations/{id}：逻辑删除（is_deleted=true），返回删除前快照（切片范围内补齐） | 3 | 3 | — |
+| AC-20 | 角色型越权返回 3002：USER 调用 ADMIN-only 操作 → 403 / ErrorCode.FORBIDDEN（D-003 裁决方案 B） | 3 | 3 | — |
+| AC-21 | 保存方案只接受冻结的 9 字段内属性，评估上下文从 location_scores 读 | 4 | 4 | — |
+| AC-22 | 前端维度常量 DIMENSION_CODES 顺序与冻结契约一致（D-005 回归防线） | 2 | 2 | — |
 
 ## 二、评审问题覆盖（问题 10 / 11 / 12 / 13 / 14 / 15）
 
 * 问题覆盖：**6 / 6** 完全覆盖
-* 对应用例：**23 / 23**（覆盖率 **100.0%**）
+* 对应用例：**25 / 25**（覆盖率 **100.0%**）
 
 | 编号 | 问题 | 责任人 | 交付物 | 已实测执行 | 用例覆盖 |
 |---|---|---|---|---|---|
 | R10 | AI 准确率 A/B 测试方法 | QA + AIEngineer | `docs/accuracy-ab-plan.md + ab/run_ab_test.py` | 是 | 1/1 |
-| R11 | 性能测试场景定义 | QA | `performance/scenarios.md + performance/test_performance_sla.py` | 否（待环境就绪） | 5/5 |
-| R12 | 回归测试策略 | QA | `regression/ + docs/test-plan.md` | 否（待环境就绪） | 5/5 |
+| R11 | 性能测试场景定义 | QA | `performance/scenarios.md + performance/test_performance_sla.py` | 是 | 5/5 |
+| R12 | 回归测试策略 | QA | `regression/ + docs/test-plan.md` | 是 | 5/5 |
 | R13 | 数据脱敏策略 | Backend + DataEngineer | `security/test_data_masking.py` | 是 | 4/4 |
-| R14 | API 限流防刷 | Backend | `security/test_rate_limit.py` | 否（待环境就绪） | 4/4 |
-| R15 | 日志审计（导出 / 权限变更） | Backend | `security/test_audit_log.py` | 是 | 4/4 |
+| R14 | API 限流防刷 | Backend | `security/test_rate_limit.py` | 是 | 4/4 |
+| R15 | 日志审计（导出 / 权限变更） | Backend | `security/test_audit_log.py` | 是 | 6/6 |
 
 ## 三、契约字段覆盖率（冻结契约逐字段断言）
 
-* 字段覆盖：**70 / 70**（覆盖率 **100.0%**）
+* 字段覆盖：**79 / 79**（覆盖率 **100.0%**）
 
 | 契约分组 | 字段数 | 已断言 | 缺失 |
 |---|---|---|---|
+| 接口2b.方案详情与列表元素 | 9 | 9 | — |
 | 接口1.请求 | 6 | 6 | — |
 | 接口1.Response.data | 4 | 4 | — |
 | 接口1.candidate | 8 | 8 | — |
@@ -63,11 +69,11 @@
 
 | 指标 | 数量 |
 |---|---|
-| 通过（passed） | 94 |
-| 跳过（skipped，待环境就绪） | 157 |
-| 预期失败（xfailed，已登记缺陷） | 0 |
+| 通过（passed） | 262 |
+| 跳过（skipped，待环境就绪） | 4 |
+| 预期失败（xfailed，已登记缺陷） | 4 |
 | 失败（failed） | 0 |
-| 合计 | 251 |
+| 合计 | 270 |
 
 > 跳过项**不计入通过**。跳过的用例在各自文件中写明了「待环境就绪后执行」的具体条件，
 > 依赖服务就绪后可直接执行，无需改写用例。

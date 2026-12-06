@@ -6,22 +6,30 @@ build-backend = "setuptools.build_meta"
 name = "aisspro-ai"
 version = "0.1.0"
 description = "AISSPRO AI智能选址系统 — AI 评分服务（A3 AIEngineer）"
-requires-python = ">=3.10"
+# 解释器必须为 Python 3.12（与 ai.Dockerfile 的 python:3.12-slim 及 CI 一致）。
+# Chief 裁决（2026-12-06）：可复现 = 钉库版本 + 钉解释器版本。
+# pandas 3.1.2 对 numpy 的依赖按解释器条件化（python_version >= "3.14" 时要求
+# numpy>=2.3.3），若在 3.14 下解算会与钉死的 numpy==2.2.6 冲突（ResolutionImpossible）。
+# 用 requires-python 把口径前置，非 3.12 直接拒绝安装，而不是给出难懂的冲突报错。
+requires-python = ">=3.12,<3.13"
+# 依赖版本与 requirements.txt 保持逐项一致，全部钉到精确版本（Chief 裁决 R-1 · 可复现）。
+# 区间约束会让训练/择优结果随解析到的库版本翻转，导致本地与 CI 镜像内结论不一致。
+# 升级任何一项前必须：本地重训 → tests/ + lint → 重建 AI 镜像核对 metadata.json 一致。
 dependencies = [
-    "fastapi>=0.110,<1.0",
-    "uvicorn[standard]>=0.27,<1.0",
-    "pydantic>=2.6,<3.0",
-    "numpy>=1.26,<2.3",
-    "pandas>=2.2,<4.0",
-    "scikit-learn>=1.4,<2.0",
-    "xgboost>=2.0,<4.0",
-    "lightgbm>=4.3,<5.0",
-    "joblib>=1.3",
-    "matplotlib>=3.8",
+    "fastapi==0.165.1",
+    "uvicorn[standard]==0.55.0",
+    "pydantic==2.14.4",
+    "numpy==2.2.6",
+    "pandas==3.1.2",
+    "scikit-learn==1.9.1",
+    "xgboost==3.4.1",
+    "lightgbm==4.7.0",
+    "joblib==1.6.0",
+    "matplotlib==3.11.2",
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8.0", "httpx>=0.27", "PyYAML>=6.0"]
+dev = ["pytest==9.2.0", "httpx==0.29.0", "PyYAML==6.0.4"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

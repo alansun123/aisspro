@@ -43,7 +43,9 @@
 
 from __future__ import annotations
 
+import importlib
 import json
+import platform
 import sys
 from pathlib import Path
 from typing import Any, Dict, List, Tuple
@@ -505,6 +507,38 @@ def _weight_perturbation_stability(
 # ---------------------------------------------------------------------------
 # 主流程
 # ---------------------------------------------------------------------------
+def _environment_info() -> Dict[str, Any]:
+    """记录运行环境（让报告自带口径，可追溯）。
+
+    A/B 数字对运行环境敏感：同一份代码 / seed / 钉版依赖下，**XGBoost 指标在 macOS 与 Linux
+    存在小幅差异**（LightGBM 跨 OS 完全一致）；规则臂是纯算法，跨 OS 完全不变。
+    报告必须自带环境信息，避免他人无法判断数字出自哪种口径。
+
+    Returns:
+        环境字典（解释器版本、平台、关键依赖版本、口径说明）。
+    """
+    packages: Dict[str, str] = {}
+    for name in ("numpy", "pandas", "sklearn", "xgboost", "lightgbm", "scipy"):
+        try:
+            module = importlib.import_module(name)
+            packages[name] = str(getattr(module, "__version__", "unknown"))
+        except Exception:  # noqa: BLE001 - 缺包只影响环境自述，不影响指标计算
+            packages[name] = "not_installed"
+    return {
+        "python": platform.python_version(),
+        "platform": platform.platform(),
+        "packages": packages,
+        "authoritative_env": (
+            "Linux 容器（Python 3.12，依赖按 05_AI模型项目/requirements.txt 钉版），"
+            "与 CI / ai.Dockerfile 一致"
+        ),
+        "note": (
+            "同一份代码 / seed / 钉版下，XGBoost 指标在 macOS 与 Linux 有小幅差异"
+            "（LightGBM 跨 OS 完全一致）；规则臂为纯算法，跨 OS 完全不变"
+        ),
+    }
+
+
 def main() -> int:
     """执行 A/B 测试并输出报告。
 
@@ -659,6 +693,7 @@ def main() -> int:
             "practical_mae_threshold": PRACTICAL_MAE_THRESHOLD,
             "weights": DEFAULT_WEIGHTS,
         },
+        "environment": _environment_info(),
         "model_version": bundle.model_version,
         "per_dimension": per_dimension,
         "overall": {
@@ -785,6 +820,10 @@ def main() -> int:
         "> 数据来源：**SYNTHETIC DATA**（seed=42）—— 结论仅验证方法学，"
         "**不可对标真实业务准确率**（甲方真实数据未提供）。",
         f"> 模型版本：`{bundle.model_version}` ｜ 测试集：{len(test_frame)} 条",
+        f"> 运行口径：{report['environment']['platform']} ｜ Python {report['environment']['python']}"
+        f" ｜ xgboost {report['environment']['packages']['xgboost']}"
+        f" / lightgbm {report['environment']['packages']['lightgbm']}"
+        f" —— **权威口径为 Linux 容器**（macOS 与 Linux 的 XGBoost 指标有小幅差异）",
         "",
         "## 综合分误差（对真值加权综合分）",
         "",

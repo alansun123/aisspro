@@ -59,6 +59,15 @@ jobs:
       - name: 检出代码
         uses: actions/checkout@v4
 
+      # ---- Python 解释器统一钉 3.12（Chief 裁决，与 ai.Dockerfile 的 python:3.12-slim 一致）----
+      # runner 默认解释器随镜像升级（已实测 3.14 下 AI 依赖解析冲突），
+      # 此处固定为 3.12，消除「本地 / CI / 镜像」三处解释器漂移。
+      # 本 job 后续所有 Python 步骤（AI 风格检查）均使用该解释器。
+      - name: 固定 Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
       # ---- 前端：ESLint + Prettier ----
       - name: 前端 ESLint
         working-directory: 03_前端项目
@@ -69,15 +78,39 @@ jobs:
           pnpm lint
           pnpm format:check
 
-      # ---- 后端：编译期静态检查（maven 容器，不装 JDK） ----
+      # ---- Maven 依赖缓存（~/.m2 挂进容器，跨 run 复用）----
+      - name: 缓存 Maven 依赖
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository
+          key: ${{ runner.os }}-m2-${{ hashFiles('04_后端项目/pom.xml') }}
+          restore-keys: |
+            ${{ runner.os }}-m2-
+
+      # ---- 后端：编译期静态检查（maven 容器，不装 JDK）----
       - name: 后端编译与规范检查
         working-directory: 04_后端项目
         run: |
-          docker run --rm \
-            -v "$PWD":/w -w /w \
-            -e MAVEN_CONFIG=/tmp/.m2 \
-            maven:3.9-eclipse-temurin-17 \
-            mvn -B -q verify -DskipTests
+          set -uo pipefail
+          mkdir -p "$HOME/.m2/repository"
+          for attempt in 1 2 3; do
+            echo "::group::maven 第 ${attempt} 次尝试"
+            if docker run --rm \
+                -v "$PWD":/w -w /w \
+                -v "$HOME/.m2":/root/.m2 \
+                maven:3.9-eclipse-temurin-17 \
+                mvn -B -q verify -DskipTests; then
+              echo "::endgroup::"
+              sudo -n chown -R "$(id -u):$(id -g)" "$HOME/.m2" || true
+              exit 0
+            fi
+            echo "::endgroup::"
+            echo "::warning::maven 第 ${attempt} 次失败（Central 瞬时解析失败等），$((attempt * 15))s 后重试"
+            sleep $((attempt * 15))
+          done
+          sudo -n chown -R "$(id -u):$(id -g)" "$HOME/.m2" || true
+          echo "::error::maven 连续 3 次失败"
+          exit 1
 
       # ---- AI：Black + isort + flake8 ----
       - name: AI 代码风格检查
@@ -100,14 +133,46 @@ jobs:
       - name: 检出代码
         uses: actions/checkout@v4
 
+      # ---- Python 解释器统一钉 3.12（Chief 裁决）----
+      # 本 job 的 AI 单元测试与数据工程单元测试均使用该解释器。
+      - name: 固定 Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: 缓存 Maven 依赖
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository
+          key: ${{ runner.os }}-m2-${{ hashFiles('04_后端项目/pom.xml') }}
+          restore-keys: |
+            ${{ runner.os }}-m2-
+
       - name: 后端单元测试（maven 容器）
         working-directory: 04_后端项目
         run: |
-          docker run --rm \
-            -v "$PWD":/w -w /w \
-            -e MAVEN_CONFIG=/tmp/.m2 \
-            maven:3.9-eclipse-temurin-17 \
-            mvn -B test
+          set -uo pipefail
+          mkdir -p "$HOME/.m2/repository"
+          for attempt in 1 2 3; do
+            echo "::group::maven 第 ${attempt} 次尝试"
+            if docker run --rm \
+                -v "$PWD":/w -w /w \
+                -v "$HOME/.m2":/root/.m2 \
+                maven:3.9-eclipse-temurin-17 \
+                mvn -B test \
+                  -Dsurefire.failIfNoTests=true \
+                  -Dfailsafe.failIfNoTests=true; then
+              echo "::endgroup::"
+              sudo -n chown -R "$(id -u):$(id -g)" "$HOME/.m2" || true
+              exit 0
+            fi
+            echo "::endgroup::"
+            echo "::warning::maven 第 ${attempt} 次失败（Central 瞬时解析失败等），$((attempt * 15))s 后重试"
+            sleep $((attempt * 15))
+          done
+          sudo -n chown -R "$(id -u):$(id -g)" "$HOME/.m2" || true
+          echo "::error::maven 连续 3 次失败"
+          exit 1
 
       - name: 前端单元测试
         working-directory: 03_前端项目
@@ -115,21 +180,58 @@ jobs:
           corepack enable
           corepack prepare pnpm@10.30.1 --activate
           pnpm install --frozen-lockfile
-          pnpm test
+          # 零用例必须失败（vitest 默认即失败，此处显式关闭 passWithNoTests 防配置漂移）
+          pnpm test -- --passWithNoTests=false
 
+      # ---- 空跑防护（R-3）：任何测试步骤都不得在「零用例」时判绿 ----
+      # 1) --strict-markers：marker 未注册 / -m 表达式写错 → pytest 直接报错退出，
+      #    不会再出现「表达式写错却静默通过」；
+      # 2) 显式断言选中用例数 > 0：marker 已注册但无任何用例命中时，零用例一律判失败。
       - name: AI 单元测试
         working-directory: 05_AI模型项目
         run: |
+          set -euo pipefail
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt
-          python -m pytest tests -v --tb=short
+          status=0
+          collected=$(python -m pytest tests --collect-only -q --strict-markers) || status=$?
+          if [ "$status" -ne 0 ]; then
+            echo "::error::pytest 收集阶段失败（退出码 $status）：marker 未注册或用例导入失败，禁止空跑判绿"
+            exit 1
+          fi
+          selected=$(printf '%s\n' "$collected" | awk '
+            /::/ { c++; next }
+            /^[^[:space:]]+\.py:[[:space:]]*[0-9]+[[:space:]]*$/ { n = $0; sub(/^.*\.py:[[:space:]]*/, "", n); c += n + 0; next }
+            END { print c + 0 }')
+          echo "选中用例数：$selected"
+          if [ "$selected" -le 0 ]; then
+            echo "::error::零用例：AI 单元测试未选中任何用例，禁止判绿"
+            exit 1
+          fi
+          python -m pytest tests -v --tb=short --strict-markers
 
       - name: 数据工程单元测试
         working-directory: 06_数据工程
         run: |
+          set -euo pipefail
           python -m pip install --upgrade pip
           python -m pip install pytest pytest-cov
-          python -m pytest tests -v --tb=short
+          status=0
+          collected=$(python -m pytest tests --collect-only -q --strict-markers) || status=$?
+          if [ "$status" -ne 0 ]; then
+            echo "::error::pytest 收集阶段失败（退出码 $status）：marker 未注册或用例导入失败，禁止空跑判绿"
+            exit 1
+          fi
+          selected=$(printf '%s\n' "$collected" | awk '
+            /::/ { c++; next }
+            /^[^[:space:]]+\.py:[[:space:]]*[0-9]+[[:space:]]*$/ { n = $0; sub(/^.*\.py:[[:space:]]*/, "", n); c += n + 0; next }
+            END { print c + 0 }')
+          echo "选中用例数：$selected"
+          if [ "$selected" -le 0 ]; then
+            echo "::error::零用例：数据工程单元测试未选中任何用例，禁止判绿"
+            exit 1
+          fi
+          python -m pytest tests -v --tb=short --strict-markers
 
   # =======================================================================
   # 阶段 3：集成测试 —— 起 PostGIS + Redis 服务容器
@@ -175,6 +277,20 @@ jobs:
       - name: 检出代码
         uses: actions/checkout@v4
 
+      # ---- Python 解释器统一钉 3.12（Chief 裁决）----
+      - name: 固定 Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: 缓存 Maven 依赖
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository
+          key: ${{ runner.os }}-m2-${{ hashFiles('04_后端项目/pom.xml') }}
+          restore-keys: |
+            ${{ runner.os }}-m2-
+
       - name: PostGIS 可用性校验
         run: |
           docker run --rm --network host \
@@ -191,14 +307,32 @@ jobs:
       - name: 后端集成测试（Flyway 迁移 + Repository）
         working-directory: 04_后端项目
         run: |
-          docker run --rm \
-            -v "$PWD":/w -w /w \
-            --network host \
-            -e POSTGRES_HOST=localhost -e POSTGRES_PORT=5432 \
-            -e POSTGRES_DB=aisspro_test -e POSTGRES_USER=aisspro \
-            -e POSTGRES_PASSWORD=ci_only_ephemeral_pw \
-            maven:3.9-eclipse-temurin-17 \
-            mvn -B verify
+          set -uo pipefail
+          mkdir -p "$HOME/.m2/repository"
+          for attempt in 1 2 3; do
+            echo "::group::maven 第 ${attempt} 次尝试"
+            if docker run --rm \
+                -v "$PWD":/w -w /w \
+                -v "$HOME/.m2":/root/.m2 \
+                --network host \
+                -e POSTGRES_HOST=localhost -e POSTGRES_PORT=5432 \
+                -e POSTGRES_DB=aisspro_test -e POSTGRES_USER=aisspro \
+                -e POSTGRES_PASSWORD=ci_only_ephemeral_pw \
+                maven:3.9-eclipse-temurin-17 \
+                mvn -B verify \
+                  -Dsurefire.failIfNoTests=true \
+                  -Dfailsafe.failIfNoTests=true; then
+              echo "::endgroup::"
+              sudo -n chown -R "$(id -u):$(id -g)" "$HOME/.m2" || true
+              exit 0
+            fi
+            echo "::endgroup::"
+            echo "::warning::maven 第 ${attempt} 次失败（Central 瞬时解析失败等），$((attempt * 15))s 后重试"
+            sleep $((attempt * 15))
+          done
+          sudo -n chown -R "$(id -u):$(id -g)" "$HOME/.m2" || true
+          echo "::error::maven 连续 3 次失败"
+          exit 1
 
       - name: 数据工程集成测试
         working-directory: 06_数据工程
@@ -209,9 +343,26 @@ jobs:
           POSTGRES_USER: aisspro
           POSTGRES_PASSWORD: ci_only_ephemeral_pw
         run: |
+          set -euo pipefail
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt pytest
-          python -m pytest tests -v --tb=short -m integration
+          # 空跑防护（R-3）：-m integration 选中数必须 > 0，零用例一律判失败
+          status=0
+          collected=$(python -m pytest tests --collect-only -q --strict-markers -m integration) || status=$?
+          if [ "$status" -ne 0 ]; then
+            echo "::error::pytest 收集阶段失败（退出码 $status）：marker 未注册 / -m 表达式错误 / 用例导入失败，禁止空跑判绿"
+            exit 1
+          fi
+          selected=$(printf '%s\n' "$collected" | awk '
+            /::/ { c++; next }
+            /^[^[:space:]]+\.py:[[:space:]]*[0-9]+[[:space:]]*$/ { n = $0; sub(/^.*\.py:[[:space:]]*/, "", n); c += n + 0; next }
+            END { print c + 0 }')
+          echo "选中用例数（-m integration）：$selected"
+          if [ "$selected" -le 0 ]; then
+            echo "::error::零用例：-m integration 未选中任何用例，禁止判绿"
+            exit 1
+          fi
+          python -m pytest tests -v --tb=short --strict-markers -m integration
 
   # =======================================================================
   # 阶段 4：构建镜像（只构建不推送）
@@ -265,12 +416,26 @@ jobs:
             VITE_API_BASE_URL=/api/v1
             VITE_MAPBOX_TOKEN=${{ secrets.VITE_MAPBOX_TOKEN }}
             VITE_AMAP_KEY=${{ secrets.VITE_AMAP_KEY }}
+            VITE_DEMO_AUTH=false
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
       # ---- 推送（仅当配置了仓库凭据时才执行；属对外发布，默认关闭） ----
+      # 注意：`secrets` 上下文不允许出现在 step 级 `if` 中（GitHub Actions 表达式限制），
+      # 故先把凭据是否存在探测成 step output，再由后续步骤按 output 条件执行。
+      - name: 探测镜像仓库凭据
+        id: registry-creds
+        env:
+          CR_PAT: ${{ secrets.CR_PAT }}
+        run: |
+          if [ -n "${CR_PAT}" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: 登录镜像仓库
-        if: ${{ secrets.CR_PAT != '' }}
+        if: steps.registry-creds.outputs.enabled == 'true'
         uses: docker/login-action@v3
         with:
           registry: ghcr.io
@@ -278,7 +443,7 @@ jobs:
           password: ${{ secrets.CR_PAT }}
 
       - name: 推送后端镜像
-        if: ${{ secrets.CR_PAT != '' }}
+        if: steps.registry-creds.outputs.enabled == 'true'
         uses: docker/build-push-action@v6
         with:
           context: .
@@ -290,7 +455,7 @@ jobs:
           cache-from: type=gha
 
       - name: 推送 AI 镜像
-        if: ${{ secrets.CR_PAT != '' }}
+        if: steps.registry-creds.outputs.enabled == 'true'
         uses: docker/build-push-action@v6
         with:
           context: .
@@ -302,7 +467,7 @@ jobs:
           cache-from: type=gha
 
       - name: 推送前端镜像
-        if: ${{ secrets.CR_PAT != '' }}
+        if: steps.registry-creds.outputs.enabled == 'true'
         uses: docker/build-push-action@v6
         with:
           context: .
@@ -315,6 +480,7 @@ jobs:
             VITE_API_BASE_URL=/api/v1
             VITE_MAPBOX_TOKEN=${{ secrets.VITE_MAPBOX_TOKEN }}
             VITE_AMAP_KEY=${{ secrets.VITE_AMAP_KEY }}
+            VITE_DEMO_AUTH=false
           cache-from: type=gha
 
   # =======================================================================

@@ -21,7 +21,7 @@
 | # | 交付物 | 状态 |
 |---|---|---|
 | 1 | 特征工程：原始点位属性 → 12 项工程化特征 → 5 维评分 | ✅ 已完成 |
-| 2 | 训练：XGBoost vs LightGBM 对比择优（固定随机种子） | ✅ 已完成 |
+| 2 | 训练：按冻结版本号钉死生产算法 + XGBoost/LightGBM 信息性对比（固定随机种子） | ✅ 已完成 |
 | 3 | 权重机制：请求权重参与综合分，总和归一化到 1.0 | ✅ 已完成 |
 | 4 | 服务化：FastAPI `POST /api/v1/ai/score` + `GET /health` | ✅ 已完成 |
 | 5 | OpenAPI 规范 `docs/openapi.yaml` | ✅ 已完成 |
@@ -50,7 +50,7 @@
 | `src/aisspro_ai/schemas.py` | 请求响应模型（逐字段对齐冻结契约） | ✅ |
 | `src/aisspro_ai/app.py` | FastAPI 应用 | ✅ |
 | `src/aisspro_ai/config.py` | 环境变量配置（路径 / 端口 / 种子 / 产物目录） | ✅ |
-| `models/train.py` | 训练 + XGBoost/LightGBM 对比择优 + 产出产物 | ✅ |
+| `models/train.py` | 训练 + XGBoost/LightGBM 信息性对比 + 产出产物（生产算法由版本号钉死） | ✅ |
 | `models/README.md` | **模型再生成说明**与常见问题 | ✅ |
 | `models/artifacts/` | 模型二进制 + 元信息 + 合成数据集 | ❌ 已 gitignore |
 | `tests/test_scoring.py` | 权重归一化 / 特征工程 / 风险等级单测（15 项） | ✅ |
@@ -69,11 +69,11 @@
 ```bash
 cd 05_AI模型项目
 
-# 0) 准备环境（macOS 需先 brew install libomp，详见 models/README.md）
-python3 -m venv .venv
+# 0) 准备环境（解释器必须为 Python 3.12；macOS 需先 brew install libomp，详见 models/README.md）
+python3.12 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 
-# 1) 训练 + 对比择优 + 产出模型与指标（一条命令，可复现）
+# 1) 训练 + 算法对比（信息性）+ 产出模型与指标（一条命令，可复现）
 .venv/bin/python models/train.py
 
 # 2) 运行测试（单元 + 接口，共 27 项）
@@ -109,10 +109,15 @@ cd 05_AI模型项目
 ```
 
 该命令会端到端完成：生成合成数据 → 划分 train/valid/test → 训练 XGBoost 与 LightGBM
-→ 验证集对比择优 → 在 train+valid 重训胜出算法 → 在独立 test 集上报最终指标 →
+→ 验证集对比（**信息性记录**）→ 按冻结版本号钉死的生产算法（`xgb-loc-v1` → `xgboost`）
+在 train+valid 重训 → 在独立 test 集上报最终指标 →
 产出模型包 / 元信息 / 指标 JSON / 混淆矩阵图。
 
-固定随机种子（默认 `42`）保证**两次运行指标完全一致**（已实测验证）。
+固定随机种子（默认 `42`）+ `requirements.txt` 全部依赖钉到精确版本（`==`）
++ **解释器钉 Python 3.12**，保证**同一环境下两次运行指标逐位一致**（已实测验证）。
+可复现口径为「同一操作系统 + 同一解释器 + 同一钉版」；
+**macOS 本地与 Linux（镜像 / CI）的 XGBoost 指标有小幅差异**，
+报告与验收一律以 **Linux 容器 / CI** 的数值为准（详见 `reports/evaluation.md` §8.6 / §8.7）。
 详细说明见 [`models/README.md`](models/README.md)。
 
 ---

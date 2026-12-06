@@ -60,9 +60,20 @@ ARTIFACT_DIR = _env_path("AI_ARTIFACT_DIR", DEFAULT_ARTIFACT_DIR)
 #: 如需覆盖（灰度、联调），可用环境变量 ``AI_MODEL_VERSION``。
 MODEL_VERSION = os.environ.get("AI_MODEL_VERSION", "xgb-loc-v1")
 
-#: 版本号 → 训练产物的算法标识。用于校验「胜出算法」与「冻结版本号」是否自洽：
-#: 若将来 LightGBM 胜出而版本号仍是 xgb-loc-v1，训练脚本会直接报错，
-#: 强制走契约变更流程（报 Chief 批准并登记看板）后再改版本号。
+#: 版本号 → **生产算法**的权威映射（Chief 裁决 R-1，2026-12-05）。
+#:
+#: 生产算法由冻结版本号钉死：``MODEL_VERSION_ALGORITHM[MODEL_VERSION]``。
+#: 训练脚本（``models/train.py``）必须按该算法产出模型，**不得**由验证集择优结果
+#: 决定生产算法 —— 择优结果依赖依赖库的版本解析，本地与 CI 镜像内可翻转，
+#: 不可复现（曾导致 CI 构建 AI 镜像时 train.py 报错失败）。
+#:
+#: 验证集上的 XGBoost / LightGBM 对比继续执行，但**降级为信息性记录**
+#: （写入 ``metadata.validation_comparison`` 与 ``metadata.algorithm_selection``），
+#: 不参与生产算法决策。
+#:
+#: 若将来确实要用 LightGBM 上线，必须走版本号变更流程：
+#: 新版本号（``lgbm-loc-v1``）→ 报 Chief → 登记看板 → 契约面对齐。
+#: **严禁在 ``xgb-loc-v1`` 名下换算法。**
 MODEL_VERSION_ALGORITHM: Dict[str, str] = {
     "xgb-loc-v1": "xgboost",
     "lgbm-loc-v1": "lightgbm",

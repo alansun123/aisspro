@@ -126,8 +126,20 @@ def test_error_response_for_xss_payload_is_not_html(backend_client, auth_headers
     assert "<html" not in response.text.lower(), "错误响应返回了 HTML 页面"
 
 
-def test_response_escapes_angle_brackets_in_json(backend_client, auth_headers) -> None:
-    """断言：`<` `>` 在 JSON 字符串中被转义为 Unicode 序列，不以裸字符落入 HTML 上下文。
+def test_response_never_reflects_xss_payload_into_html_context(backend_client, auth_headers) -> None:
+    """断言：XSS 载荷不会被反射到 **HTML 上下文**。
+
+    **口径说明**：JSON 响应中 ``<img ...>`` 作为**字符串值**原样出现是**正常且必要**的
+    —— 后端把方案名称原样存储并回显，证明载荷未被执行。
+    真正的 XSS 防线是「响应不被当作 HTML 解析」，因此断言的是：
+
+    1. ``Content-Type`` 是 ``application/json``（不是 ``text/html``）；
+    2. 响应体是**合法 JSON**，且 ``data.name`` **原样等于**载荷（作为字符串值，未被执行）；
+    3. 响应字段集合**严格等于**冻结契约（载荷没有被拼接进任何额外字段）；
+    4. 响应不是 HTML 文档。
+
+    > Jackson 默认**不**把 ``<`` 转义为 ``\\u003c``；那属于可选加固（``ESCAPE_NON_ASCII``），
+    > 冻结契约未要求，故不作为断言项 —— 避免把「实现选择」误判为「契约要求」。
 
     Args:
         backend_client: 后端客户端。
@@ -147,5 +159,25 @@ def test_response_escapes_angle_brackets_in_json(backend_client, auth_headers) -
     )
     if response.status_code != 200:
         pytest.skip(f"待环境就绪后执行：方案保存接口不可用（HTTP {response.status_code}）")
-    assert "<img" not in response.text, f"响应中出现未转义的裸标签：{response.text[:300]}"
-    assert "\\u003c" in response.text, "Jackson 未对尖括号做 Unicode 转义"
+
+    content_type = response.headers.get("content-type", "")
+    assert "application/json" in content_type, f"响应 Content-Type 应为 JSON：{content_type}"
+    assert "text/html" not in content_type, content_type
+
+    body = response.json()  # 合法 JSON —— 载荷无法破坏 JSON 结构
+    assert body["data"]["name"] == payload, "载荷应作为字符串值原样存储与回显"
+    assert set(body.keys()) == {
+        "code", "message", "data", "pagination", "details", "timestamp"
+    }, f"响应字段集合与统一响应体不符：{sorted(body.keys())}"
+    assert set(body["data"].keys()) == {
+        "id", "name", "longitude", "latitude", "brand_type",
+        "budget_per_sqm", "created_at", "updated_at", "latest_score",
+    }, f"方案字段集合异常（可能被拼接）：{sorted(body['data'].keys())}"
+
+    # 服务端生成的消息与详情不得回显载荷
+    assert payload not in (body.get("message") or ""), body.get("message")
+    assert payload not in (body.get("details") or ""), body.get("details")
+
+    # 响应不得是 HTML 文档
+    assert not response.text.lstrip().startswith("<"), response.text[:200]
+    assert "<html" not in response.text.lower(), response.text[:200]

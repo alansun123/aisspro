@@ -11,6 +11,9 @@ python-dotenv>=1.0
 # --- 数据库 ---
 psycopg2-binary>=2.9
 
+# --- 缓存（半径查询结果缓存；未配置 Redis 时数据层自动降级为直通） ---
+redis>=5.0
+
 # --- 测试 ---
 pytest>=7.4
 

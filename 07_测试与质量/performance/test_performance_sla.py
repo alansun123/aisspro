@@ -93,6 +93,41 @@ def _write_report(name: str, payload: Dict[str, Any]) -> Path:
     return path
 
 
+def _mark_invalid(summary: Dict[str, Any], reason: str) -> Dict[str, Any]:
+    """标记「本次运行无效」并清除失真的派生指标。
+
+    **全部请求失败时**，耗时分布（min/mean/p50/p95/p99/max）与吞吐都没有有效样本：
+    此时 ``throughput_rps = 请求数 / 墙钟`` 会退化成「失败请求的除法结果」，
+    看上去像极高的 QPS，实则毫无性能含义。必须显式标记 ``invalid``，
+    避免这类运行被当成压测结果入库或引用。
+
+    Args:
+        summary: 汇总字典（原地修改并返回）。
+        reason: 无效原因说明。
+
+    Returns:
+        标注了 ``status`` / ``invalid_reason`` 的汇总字典。
+    """
+    summary["status"] = "invalid"
+    summary["invalid_reason"] = reason
+    summary["throughput_rps"] = None
+    for key in ("min_ms", "mean_ms", "p50_ms", "p95_ms", "p99_ms", "max_ms"):
+        summary[key] = None
+    return summary
+
+
+def _has_valid_sample(summary: Dict[str, Any]) -> bool:
+    """判断汇总结果中是否存在至少一个成功样本。
+
+    Args:
+        summary: 汇总字典。
+
+    Returns:
+        有成功样本返回 True。
+    """
+    return bool(summary.get("requests", 0)) and summary.get("errors", 0) < summary.get("requests", 0)
+
+
 # ---------------------------------------------------------------------------
 # S1 · 单次选址评估 ≤ 5 秒
 # ---------------------------------------------------------------------------
@@ -124,10 +159,18 @@ def test_single_evaluation_p95_within_sla(
             errors += 1
 
     summary = _summarize(durations, errors)
+    if not _has_valid_sample(summary):
+        summary = _mark_invalid(
+            summary,
+            f"全部 {summary['requests']} 次请求失败，无成功样本，耗时指标无意义",
+        )
     report = _write_report(
         "s1_single_evaluation",
         {"scenario": "S1 单次选址评估", "sla_seconds": sla_single_seconds, **summary},
     )
+
+    if summary.get("status") == "invalid":
+        pytest.fail(f"本次运行无效：{summary['invalid_reason']}（报告：{report}）")
 
     assert errors == 0, f"{errors} 次请求失败，详见 {report}"
     p95_seconds = summary["p95_ms"] / 1000
@@ -223,7 +266,16 @@ def test_concurrent_100_users_meets_sla(
     summary["wall_clock_seconds"] = round(wall_clock, 3)
     summary["concurrent_users"] = concurrent_users
     summary["throughput_rps"] = round(summary["requests"] / wall_clock, 2) if wall_clock else None
+    if not _has_valid_sample(summary):
+        summary = _mark_invalid(
+            summary,
+            f"全部 {summary['requests']} 次请求失败，无成功样本；"
+            "耗时与吞吐指标无意义（吞吐退化为「失败请求数 ÷ 墙钟」，不得引用）",
+        )
     report = _write_report("s2_concurrent_100_users", {"scenario": "S2 并发 100 用户", **summary})
+
+    if summary.get("status") == "invalid":
+        pytest.fail(f"本次压测运行无效：{summary['invalid_reason']}（报告：{report}）")
 
     assert summary["error_rate"] <= sla_concurrent_error_rate, (
         f"并发错误率 {summary['error_rate']:.4f} 超出阈值 {sla_concurrent_error_rate}（报告：{report}）"
@@ -256,14 +308,14 @@ def test_batch_1000_poi_query_within_sla(
         sla_single_seconds: SLA 阈值（秒）。
         require_isolated_backend: 隔离库守卫。
     """
-    with backend_client.get(
+    probe = backend_client.get(
         POI_QUERY_PATH,
         params={"longitude": 121.4737, "latitude": 31.2304, "radius_m": 3000, "size": 1},
         headers=auth_headers,
-    ) as probe:
-        if probe.status_code != 200:
-            pytest.skip(f"待环境就绪后执行：POI 查询接口不可用（HTTP {probe.status_code}）")
-        total = (probe.json().get("pagination") or {}).get("total", 0)
+    )
+    if probe.status_code != 200:
+        pytest.skip(f"待环境就绪后执行：POI 查询接口不可用（HTTP {probe.status_code}）")
+    total = (probe.json().get("pagination") or {}).get("total", 0)
 
     if total < batch_poi_count:
         pytest.skip(

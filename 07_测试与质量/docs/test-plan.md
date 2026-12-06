@@ -198,3 +198,130 @@ cd e2e && npx cypress run                             # 端到端
 | 13 · 数据脱敏策略 | Backend + DataEngineer | `security/test_data_masking.py` |
 | 14 · API 限流防刷 | Backend | `security/test_rate_limit.py` |
 | 15 · 日志审计（导出 / 权限变更） | Backend | `security/test_audit_log.py` |
+
+---
+
+## 十、CI 分层执行口径（2026-12-05 Chief 裁决：qa-test Job 分两层）
+
+> 原则：**「因后端未起而 skip」与「真失败」必须显式区分**；第 1 层不依赖后端运行态，**不得因后端未起而红**。
+
+### 10.1 第 1 层 · CI 必跑（每次 push / PR 必跑）
+
+| 项 | 内容 |
+|---|---|
+| 用例集合 | `contract/` + `security/`（`-m "contract or security"`），含契约字段与数据一致性断言 |
+| 前置依赖 | **仅** PostgreSQL 15 + PostGIS（隔离测试库 `aisspro_qa_test`）与 AI 服务 :8000（可选）；**不依赖后端 8080 运行态** |
+| 守卫条件 1 | 后端不可达 → 用例 **skip**（原因写明「待环境就绪后执行：后端未启动」），**禁止 fail** |
+| 守卫条件 2 | 隔离测试库不可创建 → **skip**（原因写明「无法创建隔离测试库 aisspro_qa_test」），**禁止 fail** |
+| 守卫条件 3 | 第 1 层**不执行** `performance/` 用例（`-m "not perf"`），`status=invalid` 守卫只在第 2 层生效 |
+| 守卫条件 4 | 跳过数量须与「环境缺项清单」一致，异常增减须人工确认后方可放行 |
+| 通过判据 | **failed = 0**，且 skip 原因全部可归入上述缺项 |
+| 当前实测 | `109 passed / 62 skipped / 0 failed`（后端已在线；鉴权用例因测试账号未配置进 `AUTH_USERS` 而 skip，隔离库已能自动 provision、数据库断言真实执行）—— 第 1 层**不受环境阻塞影响** |
+
+### 10.2 第 2 层 · 里程碑前跑（integration + regression + performance + e2e）
+
+| 项 | 内容 |
+|---|---|
+| 用例集合 | `integration/` + `regression/` + `performance/` + `e2e/`（Cypress 3 规格 / 17 用例） |
+| 前置依赖 | CI 内**自起**全栈：`docker-compose.full.yml` → 后端 8080（以 `POSTGRES_DB=aisspro_qa_test` 启动隔离库）+ AI 服务 :8000 + 前端 dev server 5173；**不依赖任何人的本机常驻服务** |
+| 触发时机 | `workflow_dispatch` 手动触发 + `main` 合并前（PR 合并门禁） |
+| 守卫条件 1 | 后端起不来 → 整层判定为 **blocked**（非 fail），报告写明阻塞原因，**不得记为通过** |
+| 守卫条件 2 | `performance/` 命中 `status=invalid`（全部请求失败、无成功样本）→ **fail** 并标记该次运行无效，**不得**引用其耗时/吞吐数字 |
+| 守卫条件 3 | 压测前须以隔离库启动后端，并按 `performance/scenarios.md` 调高限流阈值，避免污染开发库 `aisspro` 与误触 3003 |
+| 通过判据 | 单次评估 p95 ≤ 5 秒；并发 100 用户错误率 ≤ 1% 且 p95 ≤ 15 秒；E2E 核心流程 100% 通过；**failed = 0** |
+| 当前阻塞 | 147 条用例因测试账号未配置进后端 `AUTH_USERS`（142）与 AI 降级/后端日志场景未配置（4）、roles 声明未下发（1）而 skip，**解阻塞点在第 2 层**，第 1 层不受影响。当前第 2 层实测 `11 passed / 86 skipped / 0 failed` |
+
+### 10.3 `qa-test` Job 骨架（供 @DevOps 落入 `.github/workflows/ci.yml`）
+
+> 现状：A6 已交付 `ci.yml`（lint / unit-test / integration-test / build-images / image-audit），
+> 但**尚未包含 07_测试与质量 的 QA 套件**。以下为 A5 给出的两层 job 规格，端口与健康端点均已核实。
+> 注意：`ci.yml` 属 A6 目录，A5 不代改，请 @DevOps 按此骨架落地。
+
+**第 1 层（qa-test-l1）· 必跑**
+
+```yaml
+  qa-test-l1:
+    name: QA Gate L1 (contract + security)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgis:
+        image: postgis/postgis:15-3.4
+        env:
+          POSTGRES_DB: aisspro_qa_test
+          POSTGRES_USER: aisspro
+          POSTGRES_PASSWORD: ci_only_ephemeral_pw
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U aisspro -d aisspro_qa_test"
+          --health-interval 10s --health-timeout 5s --health-retries 10
+    env:
+      AISS_DB_HOST: localhost
+      AISS_DB_PORT: "5432"
+      AISS_DB_NAME: aisspro_qa_test
+      AISS_DB_USER: aisspro
+      AISS_DB_PASSWORD: ci_only_ephemeral_pw
+      AISS_AI_URL: http://localhost:8000
+      AISS_BASE_URL: http://localhost:8080   # 第 1 层故意不启后端
+    steps:
+      - uses: actions/checkout@v4
+      - name: 安装 QA 测试依赖
+        working-directory: 07_测试与质量
+        run: python -m pip install --upgrade pip && python -m pip install -r requirements.txt
+      - name: 第 1 层用例（后端未起时只允许 skip，不允许 fail）
+        working-directory: 07_测试与质量
+        run: python -m pytest -m "contract or security" -q
+```
+
+* 门禁：**pytest 退出码必须为 0**（failed = 0）；skip 全部可归入「后端未起 / 隔离库不可创建 / AI 降级场景未配置」缺项；
+* 第 1 层**不启动后端**，因此后端未起只会 skip，不会红。
+
+**第 2 层（qa-test-l2）· 里程碑前跑**
+
+```yaml
+  qa-test-l2:
+    name: QA Gate L2 (integration + regression + perf + e2e)
+    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main'
+    needs: [qa-test-l1, integration-test]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      AISS_BASE_URL: http://localhost:8080
+      AISS_AI_URL: http://localhost:8000
+      AISS_WEB_URL: http://localhost:5173
+      VITE_DEMO_AUTH: "false"
+    steps:
+      - uses: actions/checkout@v4
+      - name: 启动全栈（CI 内自起，不依赖任何常驻本机服务）
+        working-directory: 08_基础设施/docker
+        run: docker compose -f docker-compose.full.yml up -d
+      - name: 等待后端与 AI 服务就绪
+        run: |
+          for i in $(seq 1 60); do
+            curl -fsS http://localhost:8080/actuator/health && break || sleep 5
+          done
+          curl -fsS http://localhost:8000/health
+      - name: 安装 QA 测试依赖
+        working-directory: 07_测试与质量
+        run: python -m pip install --upgrade pip && python -m pip install -r requirements.txt
+      - name: 第 2 层用例
+        working-directory: 07_测试与质量
+        run: python -m pytest -m "integration or regression or perf" -q
+      - name: 端到端（Cypress）
+        working-directory: 07_测试与质量/e2e
+        run: npm ci && npx cypress run
+```
+
+**已核实的编排事实**（A5 于 2026-12-05 核对 `08_基础设施/docker/docker-compose.full.yml` 与后端 `application.yml`）：
+
+| 项 | 值 |
+|---|---|
+| compose 服务名 | `ai-service` / `backend` / `frontend`（另有 `docker-compose.yml` 依赖栈） |
+| 端口映射 | `AI_SERVICE_HOST_PORT` 默认 8000、`BACKEND_HOST_PORT` 默认 8080、`FRONTEND_HOST_PORT` 默认 5173（容器内 80） |
+| 后端健康端点 | `GET /actuator/health`（`management.endpoints.web.exposure.include: health,info`） |
+| AI 健康端点 | `GET /health`（`05_AI模型项目/src/aisspro_ai/app.py`） |
+| 隔离库 | 第 2 层压测须以 `POSTGRES_DB=aisspro_qa_test` 启动后端，避免污染开发库 `aisspro` |
+
+> 第 2 层的 `status=invalid` 守卫：全部请求失败且无成功样本时判定该次运行**无效并 fail**，
+> 且失真的耗时/吞吐字段一律置 `null`，**不得**被引用为压测结果。

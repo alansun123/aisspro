@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-训练脚本：XGBoost vs LightGBM 对比择优，产出模型包与评估指标。
+训练脚本：按冻结版本号钉死的生产算法产出模型包，并记录 XGBoost vs LightGBM 的信息性对比。
 
 .. warning::
    **SYNTHETIC DATA**
@@ -20,9 +20,22 @@
 1. 用固定 seed 生成合成数据集（``SYNTHETIC DATA``）。
 2. 固定 seed 划分 train / valid / test（60% / 20% / 20%）。
 3. 在 train 上分别训练 XGBoost 与 LightGBM（5 个维度回归器 + 1 个适配性分类器）。
-4. 在 valid 上对比择优：回归看 RMSE / R²，分类看 F1 / ROC-AUC。
-5. 用 train+valid 重训胜出算法，在**未参与训练与择优的 test 集**上报最终指标。
+4. 在 valid 上对比两者：回归看 RMSE / R²，分类看 F1 / ROC-AUC。
+   **该对比仅作信息性记录，不决定生产算法。**
+5. 生产算法由冻结版本号钉死（``MODEL_VERSION_ALGORITHM[MODEL_VERSION]``），
+   用 train+valid 重训该算法，在**未参与训练与对比的 test 集**上报最终指标。
 6. 产出模型包、指标 JSON、混淆矩阵图与特征重要性。
+
+算法选型口径（Chief 裁决 R-1，2026-12-05）
+----------------------------------------
+版本号 ``xgb-loc-v1`` 由看板冻结契约钉死，**生产算法 = 该版本号登记的算法**
+（``xgb-loc-v1`` → ``xgboost``）。此前由验证集择优结果决定生产算法，
+在依赖版本漂移时择优结果会翻转（CI 镜像内解析到更新的库版本，lightgbm 反超），
+导致同一 seed 下本地与镜像结论不一致、构建失败。
+
+因此：**择优不得反过来覆盖冻结版本号**。若将来确实要用 LightGBM 上线，
+必须走版本号变更（``lgbm-loc-v1``）→ 报 Chief → 登记看板 → 契约面对齐，
+**严禁在 ``xgb-loc-v1`` 名下换算法**。
 """
 
 import argparse
@@ -137,6 +150,10 @@ def build_lightgbm(seed: int) -> Dict[str, Any]:
         "reg_lambda": 1.0,
         "random_state": seed,
         "n_jobs": N_JOBS,
+        # 可复现：固定 seed + 固定线程数下，强制列式直方图并开启 deterministic，
+        # 使本地与镜像内（不同平台 / 不同依赖版本解析结果）得到一致的训练结果。
+        "deterministic": True,
+        "force_col_wise": True,
         "verbose": -1,
     }
     return {
@@ -389,7 +406,7 @@ def main() -> None:
         f"(seed={seed}, 分层抽样)"
     )
 
-    # —— 3. 训练并对比两种算法 ——
+    # —— 3. 训练并对比两种算法（对比仅作信息性记录）——
     factories = {"xgboost": build_xgboost(seed), "lightgbm": build_lightgbm(seed)}
     comparison: Dict[str, Any] = {}
 
@@ -432,9 +449,24 @@ def main() -> None:
             "classifier": clf,
         }
 
-    # —— 4. 择优：先比分类 AUC，再比回归平均 R² ——
+    # —— 4. 生产算法由冻结版本号钉死；验证集对比仅作信息性记录 ——
+    # Chief 裁决 R-1：择优结果依赖库的版本解析（本地与镜像内可翻转），
+    # 不可复现，故不得由择优覆盖冻结版本号。
+    model_version = MODEL_VERSION
+    production_algorithm = MODEL_VERSION_ALGORITHM.get(model_version)
+    if production_algorithm is None:
+        raise RuntimeError(
+            f"版本号 {model_version} 未登记在 MODEL_VERSION_ALGORITHM 中，"
+            "请先在 aisspro_ai/config.py 登记该版本号对应的算法标识"
+        )
+    if production_algorithm not in factories:
+        raise RuntimeError(
+            f"版本号 {model_version} 登记的生产算法 {production_algorithm} 未在训练脚本中实现，"
+            f"已实现：{sorted(factories)}"
+        )
+
     print("\n" + "=" * 78)
-    print("[择优] 候选算法对比（验证集）")
+    print("[对比] 候选算法验证集指标（信息性记录，不决定生产算法）")
     print("=" * 78)
     header = f"{'算法':<12}{'mean R²':>10}{'mean RMSE':>12}{'AUC':>10}{'F1':>10}"
     print(header)
@@ -447,18 +479,32 @@ def main() -> None:
             f"{result['classification']['f1']:>10.4f}"
         )
 
-    winner = max(
+    informational_winner = max(
         comparison.items(),
         key=lambda item: (
             item[1]["classification"]["roc_auc"],
             item[1]["mean_r2"],
             -item[1]["mean_rmse"],
         ),
+    )[0]
+    production_result = comparison[production_algorithm]
+    print(
+        f"\n[对比] 验证集最优算法：{comparison[informational_winner]['display_name']}"
+        "（AUC 优先，其次平均 R²）—— 仅信息性记录"
     )
-    winner_key, winner_result = winner
-    print(f"\n[择优] 胜出算法：{winner_result['display_name']}（AUC 优先，其次平均 R²）")
+    print(
+        f"[生产] 生产算法由冻结版本号钉死：{model_version} → "
+        f"{production_algorithm}（{production_result['display_name']}）"
+    )
+    if informational_winner != production_algorithm:
+        print(
+            f"[提示] 验证集最优算法（{informational_winner}）与生产算法（{production_algorithm}）不同。"
+            f"按 Chief 裁决 R-1，生产算法以冻结版本号 {model_version} 为准，"
+            f"不得在该版本号名下换算法；如需改用 {informational_winner}，"
+            "须走版本号变更流程（报 Chief → 登记看板 → 契约面对齐）。"
+        )
 
-    # —— 5. 用 train+valid 重训胜出算法，在 test 上报最终指标 ——
+    # —— 5. 用 train+valid 重训生产算法，在 test 上报最终指标 ——
     x_refit = np.vstack([x_train, x_valid])
     y_refit = np.concatenate([y_train, y_valid])
     refit_targets = {
@@ -467,10 +513,10 @@ def main() -> None:
         )
         for spec in DIMENSIONS
     }
-    factory = factories[winner_key]
+    factory = factories[production_algorithm]
     final_reg: Dict[str, Any] = {}
     final_reg_metrics: Dict[str, Any] = {}
-    print(f"\n[重训] 在 train+valid 上重训 {winner_result['display_name']} ...")
+    print(f"\n[重训] 在 train+valid 上重训 {production_result['display_name']} ...")
     for spec in DIMENSIONS:
         model = factory["regressor_factory"]()
         model.fit(x_refit, refit_targets[spec.target_column])
@@ -501,32 +547,33 @@ def main() -> None:
     )
 
     importance = feature_importance(final_reg, list(FEATURE_COLUMNS))
-    print("\n[特征重要性] Top 10（胜出模型各维度 gain 归一化均值）")
+    print("\n[特征重要性] Top 10（生产模型各维度 gain 归一化均值）")
     for item in importance[:10]:
         print(f"  {item['feature']:<26} {item['importance']:.4f}")
 
     # —— 6. 产出模型包 ——
-    # 版本号取自 config.MODEL_VERSION（唯一来源），并校验其与胜出算法自洽。
+    # 版本号取自 config.MODEL_VERSION（唯一来源），生产算法取自
+    # MODEL_VERSION_ALGORITHM[MODEL_VERSION]（Chief 裁决 R-1：版本号钉死算法，
+    # 择优结果不得反过来覆盖冻结版本号）。
     # 修复缺陷 D-001：此前版本号由算法名拼装（xgboost-loc-v1），
     # 与看板冻结契约及 A2 的 expected-model-version（xgb-loc-v1）不一致。
-    model_version = MODEL_VERSION
-    expected_algorithm = MODEL_VERSION_ALGORITHM.get(model_version)
-    if expected_algorithm is None:
-        raise RuntimeError(
-            f"版本号 {model_version} 未登记在 MODEL_VERSION_ALGORITHM 中，"
-            "请先在 aisspro_ai/config.py 登记该版本号对应的算法标识"
-        )
-    if expected_algorithm != winner_key:
-        raise RuntimeError(
-            f"胜出算法为 {winner_key}，但冻结版本号 {model_version} 对应算法 {expected_algorithm}，"
-            "二者不自洽。版本号由看板冻结契约钉死，模型选型变更须报 Chief 批准、"
-            "登记看板后再同步修改 config.MODEL_VERSION 与 MODEL_VERSION_ALGORITHM"
-        )
-    print(f"[版本] {model_version}（算法 {winner_key}，与冻结契约一致）")
+    print(f"[版本] {model_version}（生产算法 {production_algorithm}，与冻结契约一致）")
     metadata: Dict[str, Any] = {
         "model_version": model_version,
-        "algorithm": winner_key,
-        "algorithm_display_name": winner_result["display_name"],
+        "algorithm": production_algorithm,
+        "algorithm_display_name": production_result["display_name"],
+        "algorithm_selection": {
+            "policy": "pinned_by_model_version",
+            "pinned_by": "aisspro_ai.config.MODEL_VERSION_ALGORITHM",
+            "production_algorithm": production_algorithm,
+            "informational_winner": informational_winner,
+            "winner_matches_production": informational_winner == production_algorithm,
+            "note": (
+                "生产算法由冻结版本号钉死；validation_comparison 与 informational_winner "
+                "仅作信息性记录，不决定生产算法（Chief 裁决 R-1）。"
+                "如需更换生产算法须走版本号变更流程。"
+            ),
+        },
         "trained_at": utc_now_iso(),
         "seed": seed,
         "n_samples": int(args.n_samples),

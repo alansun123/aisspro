@@ -12,6 +12,9 @@
 
 from __future__ import annotations
 
+import time
+from typing import Optional
+
 import pytest
 
 from factories.evaluate_factory import evaluate_request
@@ -50,17 +53,44 @@ SQL_LEAK_MARKERS = (
 )
 
 
-def _assert_no_sql_leak(response) -> None:
+def _assert_no_sql_leak(response, payload: Optional[str] = None) -> None:
     """断言响应体不含 SQL 细节。
+
+    **关键口径**：注入载荷本身含有 ``pg_sleep`` / ``information_schema`` 等特征串，
+    而后端会把方案名称**原样存储并回显**（这恰恰是正确的行为 —— 证明载荷未被执行）。
+    若直接对响应全文扫描特征串，会把「原文回显」误判为「SQL 细节泄露」。
+    因此先把**载荷本身**从响应文本中剔除，再扫描其余部分。
+
+    Args:
+        response: HTTP 响应。
+        payload: 本次提交的注入载荷；``None`` 表示不含回显场景。
+    """
+    text = response.text
+    if payload:
+        text = text.replace(payload, "")
+        text = text.replace(payload.replace("'", "''"), "")
+    for marker in SQL_LEAK_MARKERS:
+        assert marker.lower() not in text.lower(), (
+            f"响应泄露了 SQL / 框架细节（命中 {marker}）：{response.text[:500]}"
+        )
+
+
+def _assert_response_shape_is_contract_only(response) -> None:
+    """断言响应只含冻结契约字段，不夹带额外数据（如注入查出的表清单）。
 
     Args:
         response: HTTP 响应。
     """
-    text = response.text
-    for marker in SQL_LEAK_MARKERS:
-        assert marker.lower() not in text.lower(), (
-            f"响应泄露了 SQL / 框架细节（命中 {marker}）：{text[:500]}"
-        )
+    body = response.json()
+    assert set(body.keys()) == {
+        "code", "message", "data", "pagination", "details", "timestamp"
+    }, f"响应字段集合与统一响应体不符：{sorted(body.keys())}"
+    data = body.get("data")
+    if isinstance(data, dict):
+        assert set(data.keys()) == {
+            "id", "name", "longitude", "latitude", "brand_type",
+            "budget_per_sqm", "created_at", "updated_at", "latest_score",
+        }, f"方案详情字段集合异常（可能被注入拼接）：{sorted(data.keys())}"
 
 
 @pytest.mark.parametrize("payload", SQLI_PAYLOADS, ids=range(len(SQLI_PAYLOADS)))
@@ -85,11 +115,15 @@ def test_evaluate_brand_type_injection_does_not_crash(backend_client, auth_heade
 def test_save_plan_name_injection_does_not_crash(backend_client, auth_headers, payload) -> None:
     """断言：方案名称注入载荷不导致 5xx，也不泄露 SQL 细节。
 
+    载荷会被**原样存储并回显**（这是正确行为 —— 证明未被执行），
+    故泄露判定要先剔除载荷原文再扫描特征串，并断言响应字段集合仍是冻结契约。
+
     Args:
         backend_client: 后端客户端。
         auth_headers: 鉴权头。
         payload: 注入载荷。
     """
+    started = time.perf_counter()
     response = backend_client.post(
         PLANS_PATH,
         json={
@@ -101,10 +135,15 @@ def test_save_plan_name_injection_does_not_crash(backend_client, auth_headers, p
         },
         headers=auth_headers,
     )
+    elapsed = time.perf_counter() - started
     assert response.status_code < 500, (
         f"注入载荷导致服务端错误，HTTP {response.status_code}：{response.text[:500]}"
     )
-    _assert_no_sql_leak(response)
+    _assert_no_sql_leak(response, payload)
+    if response.status_code == 200:
+        _assert_response_shape_is_contract_only(response)
+    # 时间盲注防护：载荷含 pg_sleep(5) 时，响应不得出现 5 秒量级延迟
+    assert elapsed < 3.0, f"疑似时间盲注被执行（耗时 {elapsed:.2f}s ≥ 3s）：载荷 {payload}"
 
 
 @pytest.mark.parametrize("payload", SQLI_PAYLOADS, ids=range(len(SQLI_PAYLOADS)))

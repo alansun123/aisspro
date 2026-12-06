@@ -94,7 +94,8 @@ services:
       AI_SERVICE_TIMEOUT_SECONDS: ${AI_SERVICE_TIMEOUT_SECONDS:-30}
       MODEL_VERSION: ${MODEL_VERSION:-xgb-loc-v1}
       # 鉴权与限流（弱开发口令；生产由 K8s Secret 注入）
-      JWT_SECRET: ${JWT_SECRET:-dev_only_change_me_jwt_secret}
+      # JWT_SECRET 必须 ≥ 32 字节（HS256 最小密钥长度），否则后端启动即失败
+      JWT_SECRET: ${JWT_SECRET:-dev_only_change_me_jwt_secret_min_32_bytes}
       # 登录用户：username:bcryptHash（明文口令为 dev_only_change_me，仅本地演示）
       AUTH_USERS: "admin:$$2y$$10$$/t9434bGgw67P8ujwV4CAOCzyW0WNSJQsw2ofwCO57hcSM5AJt8I2"
       JWT_EXPIRE_MINUTES: ${JWT_EXPIRE_MINUTES:-120}
@@ -126,6 +127,7 @@ services:
         VITE_API_BASE_URL: ${VITE_API_BASE_URL:-/api/v1}
         VITE_MAPBOX_TOKEN: ${VITE_MAPBOX_TOKEN:-}
         VITE_AMAP_KEY: ${VITE_AMAP_KEY:-}
+        VITE_DEMO_AUTH: ${VITE_DEMO_AUTH:-false}
     image: aisspro/frontend:0.1.0
     restart: unless-stopped
     logging: *default-logging

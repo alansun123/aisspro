@@ -35,9 +35,14 @@ cd 05_AI模型项目
 1. 用固定随机种子（默认 `seed=42`）生成 3000 条**合成候选点位**（SYNTHETIC DATA）；
 2. 划分 train / valid / test（60% / 20% / 20%，分层抽样）；
 3. 分别训练 **XGBoost** 与 **LightGBM**（5 个维度回归器 + 1 个适配性分类器）；
-4. 在验证集上对比择优（AUC 优先，其次回归平均 R²）；
-5. 用 train+valid 重训胜出算法，在**未参与训练与择优的 test 集**上报最终指标；
+4. 在验证集上对比两种算法（AUC 优先，其次回归平均 R²）—— **仅信息性记录**；
+5. 按**冻结版本号钉死的生产算法**（`xgb-loc-v1` → `xgboost`）用 train+valid 重训，
+   在**未参与训练与对比的 test 集**上报最终指标；
 6. 产出模型包、指标 JSON、合成数据集与混淆矩阵图。
+
+> **生产算法不由择优决定**（Chief 裁决 R-1）：验证集最优算法与生产算法可能不同，
+> 一律以 `config.MODEL_VERSION_ALGORITHM[MODEL_VERSION]` 为准；
+> 更换生产算法须走版本号变更流程（报 Chief → 登记看板 → 契约面对齐）。
 
 常用参数：
 
@@ -66,7 +71,7 @@ cd 05_AI模型项目
 ```
 05_AI模型项目/
 ├── models/
-│   ├── train.py                  # 训练 + 对比择优 + 产生产物（唯一入口）
+│   ├── train.py                  # 训练 + 算法对比（信息性）+ 产生产物（唯一入口）
 │   ├── README.md                 # 本文件
 │   └── artifacts/                # 产物目录（已 gitignore，一条命令再生）
 ├── src/aisspro_ai/
@@ -109,7 +114,7 @@ brew install libomp
 
 ```bash
 brew install libomp
-/opt/homebrew/bin/python3 -m venv .venv
+/opt/homebrew/opt/python@3.12/bin/python3.12 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 ```
 

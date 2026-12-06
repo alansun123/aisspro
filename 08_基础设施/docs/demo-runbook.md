@@ -12,8 +12,36 @@
 | Docker 29 + Compose v5 | 本机已装（实测 29.10.1 / v5.8.1） |
 | 端口空闲 | 5432 / 6379 / 9000 / 9001 / 9200 / 8080 / 8081 / 9090 / 3000；**8000 与 5173 若被本机 dev server 占用，改 `.env` 端口** |
 | 三个应用已交付 | 后端 V3、AI V2、前端 V4 均已完成并通过各自验收 |
+| **合成数据已装载** | Flyway 只建表不灌数，**`pois` 等业务表初始为空**；不装载则评估接口返回 `2002 半径内未找到候选点位`。装载步骤见「二」 |
 
-## 二、一键启动
+## 二、装载合成数据（演示前必做，仅首次）
+
+数据由 A4（）的 ETL 管道产出，标注 `data_source=FIXTURE`。
+
+```bash
+# 在 06_数据工程/ 下执行；用一次性容器加入 compose 网络，直接连 postgis 服务名
+cd 06_数据工程
+docker run --rm --network aisspro-net -v "$PWD":/w -w /w \
+  -e DATABASE_URL="postgresql://aisspro:dev_only_change_me:5432/aisspro" \
+  -e REDIS_URL="redis://redis:6379" \
+  python:3.12-slim sh -c "pip install -q -r requirements.txt && python scripts/load_to_postgis.py"
+```
+
+预期输出（实测）：
+
+```
+[IMPORT] 合成数据导入完成（data_source=FIXTURE）
+  - pois: 1500 行
+  - population_density: 8 行
+  - rent_samples: 420 行
+  - transport_stations: 160 行
+  - competitors: 320 行
+```
+
+> 脚本幂等，重复执行安全。Flyway 已建好表时**不要**再让 ETL 建表（不加 `--apply-ddl`），
+> 避免与 A2 的冻结 DDL 打架。
+
+## 三、一键启动
 
 ```bash
 cd 08_基础设施/docker
@@ -28,6 +56,15 @@ docker compose -f docker-compose.full.yml ps
 ```
 
 首次执行会本地构建三个镜像（后端需拉 Maven 依赖、AI 需训练模型，约 3–8 分钟）。
+
+> **`JWT_SECRET` 必须 ≥ 32 字节**（HS256 最小密钥长度），否则后端启动即失败：
+> `java.lang.IllegalStateException: JWT 密钥长度不足 32 字节`。
+> 模板 `.env.example` 已给出 40 字节占位值，**若你的 `.env` 是旧版本请重新 `cp`**，
+> 或手工改成 `dev_only_change_me_jwt_secret_min_32_bytes`。
+>
+> **`AUTH_USERS` 的 bcrypt 哈希含 `$`，在 `.env` 中必须单引号包裹**，
+> 否则 compose 会把它当变量插值（报 `variable is not set`），后端登录恒 401。
+> 模板默认不写该变量，走 compose 内置的演示账号。
 
 ## 三、验收自检
 
@@ -112,6 +149,14 @@ http://localhost:5173
 }
 ```
 
+实测要点（本机实跑）：
+
+- 返回候选点数 **20**，按 `total_score` 排序；
+- `model_version` = **`xgb-loc-v1`**（冻结契约值，与 AI 服务 `/health` 一致）；
+- 每个候选点 `data_source` = **`FIXTURE`**；
+- **5 维 `contribution` 之和 = `total_score`**（实测 9.3+7.86+9.77+14.1+3.2 = 44.23），前端维度图应与之一致；
+- `risk_level` 取值 `LOW` / `MEDIUM` / `HIGH`。
+
 **演示时必须口头说明**：`data_source` 为 `FIXTURE`，数据为 **SYNTHETIC DATA（合成数据）**，
 模型指标不可对标甲方真实业务准确率（甲方真实业务数据尚未提供，见看板 D4）。
 
@@ -151,7 +196,10 @@ docker compose -f docker-compose.full.yml logs -f backend | head -30
 | 现象 | 原因 | 处理 |
 |---|---|---|
 | `docker compose up` 报端口占用 | 本机 A1/A3 的 dev server 占 8000 / 5173 | 改 `.env` 的 `AI_SERVICE_HOST_PORT` / `FRONTEND_HOST_PORT` |
-| AI 服务 `/health` 返回 `degraded` | 模型产物未生成 | 镜像构建时已训练；若手工构建请确认 `models/artifacts/model.joblib` 存在 |
+| 后端启动报「JWT 密钥长度不足 32 字节」 | `.env` 是旧版本，JWT_SECRET 只有 29 字节 | 重新 `cp .env.example .env`，或改成 `dev_only_change_me_jwt_secret_min_32_bytes` |
+| compose 告警 `variable is not set` | `.env` 里 `AUTH_USERS` 的 bcrypt 哈希没加单引号 | 删掉该行用内置演示账号，或改成 `AUTH_USERS='admin:$2y$10$...'` |
+| 评估接口返回 `2002 半径内未找到候选点位` | 合成数据未装载，`pois` 表为空 | 按「二」装载数据；或把半径调大、中心点改到数据密集区 |
+| AI 服务 `/health` 返回 `degraded`| | 模型产物未生成 | 镜像构建时已训练；若手工构建请确认 `models/artifacts/model.joblib` 存在 |
 | 后端启动报连不上数据库 | PostGIS 未就绪 | `docker compose ps` 确认 `postgis` 为 healthy（Flyway 会自动重试） |
 | 前端 `/api` 返回 502 | 后端未启动或 `API_UPSTREAM` 未解析 | 确认 `backend` 容器 healthy；compose 已用服务名 `http://backend:8080` |
 | 前端容器起不来（bind 80 失败） | 缺少 `NET_BIND_SERVICE` | compose 已声明 `cap_add`；K8s 侧见 `kubernetes/frontend.yaml` |

@@ -68,3 +68,36 @@ export function subscribeToken(listener: TokenListener): () => void {
 export function isDemoToken(token: string | null = getToken()): boolean {
   return typeof token === 'string' && token.startsWith(DEMO_TOKEN_PREFIX)
 }
+
+/**
+ * 解析 JWT 载荷中的 `roles` 声明（后端 `JwtService.CLAIM_ROLES = "roles"`）
+ *
+ * 角色取值 `ADMIN` / `USER`（D-003 裁决：JWT 角色声明 + `@PreAuthorize`）。
+ * 令牌是**唯一事实来源**，因此角色直接由令牌派生，不额外落存储。
+ *
+ * @returns 角色数组；令牌不是合法 JWT / 无 roles 声明 / 解析失败时返回空数组
+ */
+export function readTokenRoles(token: string | null = getToken()): string[] {
+  if (!token || isDemoToken(token)) return []
+  const parts = token.split('.')
+  if (parts.length !== 3) return []
+  const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/')
+  const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), '=')
+  try {
+    // JWT 载荷是 base64url(UTF-8(JSON))：先还原字节再按 UTF-8 解码，
+    // 直接 atob 会得到含中文时的乱码字符串
+    const bytes = Uint8Array.from(atob(padded), (char) => char.charCodeAt(0))
+    const parsed: unknown = JSON.parse(new TextDecoder().decode(bytes))
+    if (!parsed || typeof parsed !== 'object') return []
+    const claim = (parsed as { roles?: unknown }).roles
+    if (!Array.isArray(claim)) return []
+    return claim.filter((role): role is string => typeof role === 'string')
+  } catch {
+    return []
+  }
+}
+
+/** 是否具备管理员角色（`DELETE /api/v1/locations/{id}` 仅 ADMIN 可用，D-003 裁决） */
+export function hasAdminRole(token: string | null = getToken()): boolean {
+  return readTokenRoles(token).some((role) => role.toUpperCase() === 'ADMIN')
+}

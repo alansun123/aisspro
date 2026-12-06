@@ -16,6 +16,10 @@ import pytest
 
 from qa_env import BACKEND_URL, DB_NAME
 
+#: **后端实际连接**的数据库名（与 QA 侧隔离库 ``DB_NAME`` 不是同一个概念）。
+#: 压测守卫必须据此判断，避免「QA 库是隔离的、但后端连着开发库」这种假安全。
+BACKEND_DB_NAME = os.environ.get("AISS_BACKEND_DB_NAME", DB_NAME)
+
 #: 允许的性能阈值（可用环境变量覆盖）
 #: 说明：≤5s 为合同 / 看板硬性指标；并发与批量的其余阈值为 QA 提案，
 #: 需 Chief 批准后固化（见 performance/scenarios.md）。
@@ -71,8 +75,12 @@ def backend_uses_isolated_db() -> bool:
 
     压测会写库；若后端连的是开发库 ``aisspro``，则跳过压测，
     避免把压测数据写进开发环境。
+
+    **口径说明**：``DB_NAME`` 是 QA 侧隔离库名（契约用例用），**不等于**后端实际连的库。
+    因此另设 ``AISS_BACKEND_DB_NAME`` 显式声明**后端**连的是哪个库；
+    未声明时保守按「后端连的就是 QA 隔离库」处理（与运行手册的约定一致）。
     """
-    return DB_NAME != "aisspro"
+    return BACKEND_DB_NAME != "aisspro"
 
 
 @pytest.fixture()
@@ -80,6 +88,6 @@ def require_isolated_backend(backend_uses_isolated_db: bool) -> None:
     """要求后端连接隔离测试库，否则跳过压测。"""
     if not backend_uses_isolated_db:
         pytest.skip(
-            f"待环境就绪后执行：后端未连接隔离测试库（{DB_NAME}），"
-            f"压测会污染开发库，已跳过。请以 POSTGRES_DB={DB_NAME} 重启后端"
+            f"待环境就绪后执行：后端未连接隔离测试库（{BACKEND_DB_NAME}），"
+            f"压测会污染开发库，已跳过。请以 POSTGRES_DB={BACKEND_DB_NAME} 重启后端"
         )

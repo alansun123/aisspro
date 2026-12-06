@@ -112,7 +112,7 @@ def test_login_issues_bearer_token_with_expiry(backend_client) -> None:
     Args:
         backend_client: 后端客户端。
     """
-    from conftest import TEST_PASSWORD, TEST_USERNAME
+    from qa_env import TEST_PASSWORD, TEST_USERNAME
 
     response = backend_client.post(
         "/api/v1/auth/login", json={"username": TEST_USERNAME, "password": TEST_PASSWORD}
@@ -132,7 +132,7 @@ def test_password_is_not_returned_in_login_response(backend_client) -> None:
     Args:
         backend_client: 后端客户端。
     """
-    from conftest import TEST_PASSWORD, TEST_USERNAME
+    from qa_env import TEST_PASSWORD, TEST_USERNAME
 
     response = backend_client.post(
         "/api/v1/auth/login", json={"username": TEST_USERNAME, "password": TEST_PASSWORD}
@@ -150,7 +150,7 @@ def test_login_response_uses_frozen_envelope(backend_client) -> None:
     Args:
         backend_client: 后端客户端。
     """
-    from conftest import TEST_PASSWORD, TEST_USERNAME
+    from qa_env import TEST_PASSWORD, TEST_USERNAME
 
     response = backend_client.post(
         "/api/v1/auth/login", json={"username": TEST_USERNAME, "password": TEST_PASSWORD}
@@ -171,7 +171,7 @@ def test_jwt_contains_required_claims(backend_client) -> None:
     import base64
     import json
 
-    from conftest import TEST_PASSWORD, TEST_USERNAME
+    from qa_env import TEST_PASSWORD, TEST_USERNAME
 
     response = backend_client.post(
         "/api/v1/auth/login", json={"username": TEST_USERNAME, "password": TEST_PASSWORD}

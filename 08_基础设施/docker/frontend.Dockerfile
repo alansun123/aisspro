@@ -45,9 +45,11 @@ COPY 03_前端项目/ ./
 ARG VITE_API_BASE_URL=/api/v1
 ARG VITE_MAPBOX_TOKEN=
 ARG VITE_AMAP_KEY=
+ARG VITE_DEMO_AUTH=false
 ENV VITE_API_BASE_URL=${VITE_API_BASE_URL} \
     VITE_MAPBOX_TOKEN=${VITE_MAPBOX_TOKEN} \
-    VITE_AMAP_KEY=${VITE_AMAP_KEY}
+    VITE_AMAP_KEY=${VITE_AMAP_KEY} \
+    VITE_DEMO_AUTH=${VITE_DEMO_AUTH}
 
 RUN pnpm build \
     && test -f dist/index.html \
@@ -87,7 +89,11 @@ USER 101:101
 
 EXPOSE 80
 
+# 探活用 127.0.0.1 而非 localhost：本镜像内 busybox wget 把 localhost 解析成 ::1，
+# 而 nginx 仅监听 IPv4 0.0.0.0:80（官方 entrypoint 的 IPv6 监听脚本在 envsubst 渲染
+# 之前运行，拿不到 default.conf，故不会补 listen [::]:80），用 localhost 会恒定
+# Connection refused → 容器永远 unhealthy（compose --wait / K8s 探针均会误判）。
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
-    CMD wget -q -O /dev/null http://localhost/healthz || exit 1
+    CMD wget -q -O /dev/null http://127.0.0.1/healthz || exit 1
 
 CMD ["nginx", "-g", "daemon off;"]

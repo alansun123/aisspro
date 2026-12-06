@@ -13,6 +13,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 
 import pytest
@@ -64,14 +65,20 @@ def test_evaluate_with_invalid_token_returns_3001(backend_client, token_name: st
 def test_evaluate_with_empty_bearer_returns_3001(backend_client) -> None:
     """断言：空 Bearer 令牌返回 3001。
 
+    ``"Bearer "`` 带尾随空格会被 httpx **客户端侧**拒绝（``LocalProtocolError``），
+    请求根本到不了服务端；故用裸 socket 原样发出，测服务端对空令牌的真实行为。
+
     Args:
         backend_client: 后端客户端。
     """
-    response = backend_client.post(
-        EVALUATE_PATH, json=evaluate_request(), headers={"Authorization": "Bearer "}
+    from factories.auth_factory import raw_request_with_authorization_header
+    from qa_env import BACKEND_URL
+
+    status, body = raw_request_with_authorization_header(
+        BACKEND_URL, EVALUATE_PATH, "Bearer ", method="POST", json_body=evaluate_request()
     )
-    assert response.status_code == 401, response.text
-    assert response.json()["code"] == 3001, response.text
+    assert status == 401, body
+    assert json.loads(body)["code"] == 3001, body
 
 
 def test_evaluate_with_malformed_authorization_header_returns_3001(backend_client) -> None:
@@ -117,6 +124,20 @@ def test_evaluate_with_valid_token_is_authorized(backend_client, auth_headers) -
     assert response.status_code != 401, f"合法令牌被拒：{response.text}"
 
 
+@pytest.mark.xfail(
+    strict=True,
+    reason=(
+        "缺陷 D-003（**契约面缺口**，已裁决本期不交付）：2026-12-05 产品负责人裁决采用方案 B"
+        "（JWT 角色声明 + @PreAuthorize），其中明确「**资源级归属本期不交付**」——"
+        "冻结的 locations 表 9 个字段中无归属人字段，无法判定「他人资源」，"
+        "故「用户 B 读取用户 A 的方案」在当前表结构下不可实现，"
+        "实测后端返回 HTTP 200（详情接口对 ADMIN 与 USER 同样开放）。"
+        "落地该项须给 locations 增加归属人字段，并走正式契约变更申请、与甲方规格对齐。"
+        "角色型 3002 已由 security/test_access_control.py::"
+        "test_user_role_calling_admin_only_operation_returns_3002 覆盖。"
+        "缺口关闭后本用例转为 XPASS 并需移除标记。"
+    ),
+)
 def test_cross_user_plan_access_returns_3002(backend_client, auth_headers) -> None:
     """断言：用户 B 访问用户 A 的方案返回 3002（越权）。
 

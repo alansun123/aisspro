@@ -4,11 +4,18 @@
 * 3001 未认证或凭证失效；
 * 3002 已认证但无权访问该资源。
 
-**当前实现的结构性约束（需 Chief 裁决，见缺陷 D-003）**：
-冻结的 ``locations`` 表 9 个字段中**没有归属人字段**，且 ``SecurityConfig``
-只要求「已认证」，未配置任何基于角色或归属的授权规则。因此「资源级越权」
-（用户 B 读取用户 A 的方案）在当前表结构下**不可实现**。
-本文件对可达的 3001 / 3003 做实测断言，对不可达的 3002 以 xfail 记录该缺口。
+**D-003 裁决（2026-12-05，产品负责人）**：采用**方案 B** —— JWT 角色声明
+（``ADMIN`` / ``USER``）+ ``@PreAuthorize`` 守卫；不新增角色表、不改冻结表结构，
+越权统一抛 ``ErrorCode.FORBIDDEN(3002)``，不新增错误码。
+
+据此本文件分两类断言：
+
+1. **角色型 3002**（可实现，已落地）：USER 调用 ADMIN-only 操作
+   （``DELETE /api/v1/locations/{id}``）→ HTTP 403 / 业务码 3002；
+   并以 ADMIN 调用同一操作作**正向对照**，证明 3002 来自角色判定而非一刀切拒绝；
+2. **资源级 3002**（契约面缺口，本期不交付）：``locations`` 表无归属人字段，
+   「用户 B 访问用户 A 的方案」在当前表结构下不可实现，按裁决保留为 xfail 并在
+   台账中登记为契约面缺口。
 
 所有攻击性验证仅在本地回环环境执行（见 :func:`require_local_backend`）。
 """
@@ -19,6 +26,7 @@ import pytest
 
 from factories.auth_factory import bearer
 from factories.evaluate_factory import evaluate_request
+from factories.location_factory import save_location_payload
 
 pytestmark = [pytest.mark.security, pytest.mark.requires_backend]
 
@@ -55,14 +63,23 @@ def test_authorization_header_cannot_be_bypassed_with_empty_value(backend_client
 def test_authorization_cannot_be_bypassed_with_whitespace_token(backend_client, require_local_backend) -> None:
     """断言：仅含空格的令牌不能绕过鉴权。
 
+    ``"Bearer    "`` 带尾随空白会被 httpx **客户端侧**拒绝（请求到不了服务端），
+    故用裸 socket 原样发出，测服务端对畸形鉴权头的真实行为。
+
     Args:
         backend_client: 后端客户端。
         require_local_backend: 本地环境守卫。
     """
-    response = backend_client.post(
-        EVALUATE_PATH, json=evaluate_request(), headers={"Authorization": "Bearer    "}
+    import json
+
+    from factories.auth_factory import raw_request_with_authorization_header
+    from qa_env import BACKEND_URL
+
+    status, body = raw_request_with_authorization_header(
+        BACKEND_URL, EVALUATE_PATH, "Bearer    ", method="POST", json_body=evaluate_request()
     )
-    assert response.status_code == 401, response.text
+    assert status == 401, body
+    assert json.loads(body)["code"] == 3001, body
 
 
 def test_plan_list_requires_authentication(backend_client, require_local_backend) -> None:
@@ -98,11 +115,12 @@ def test_poi_query_requires_authentication(backend_client, require_local_backend
 @pytest.mark.xfail(
     strict=True,
     reason=(
-        "缺陷 D-003（契约缺口，需 Chief 裁决）：冻结的 locations 表 9 个字段中无归属人字段，"
-        "SecurityConfig 亦无基于角色/归属的授权规则，资源级越权（3002）在当前表结构下不可实现。"
-        "需决策：①在 locations 增加 owner 字段（变更冻结契约）；"
-        "②或引入角色化接口（ADMIN/USER）并用 @PreAuthorize 守卫；"
-        "③或明确本迭代不交付资源级越权控制并记录风险。"
+        "缺陷 D-003（**契约面缺口**，已裁决本期不交付）：2026-12-05 产品负责人裁决采用方案 B"
+        "（JWT 角色声明 + @PreAuthorize），其中明确「**资源级归属本期不交付**」——"
+        "冻结的 locations 表 9 个字段中无归属人字段，无法判定「他人资源」，"
+        "故「用户 B 读取用户 A 的方案」在当前表结构下不可实现。"
+        "落地该项须给 locations 增加归属人字段，并走正式契约变更申请、与甲方规格对齐。"
+        "角色型 3002 已由 test_user_role_calling_admin_only_operation_returns_3002 覆盖。"
         "缺口关闭后本用例转为 XPASS 并需移除标记。"
     ),
 )
@@ -115,7 +133,7 @@ def test_cross_user_resource_access_returns_3002(backend_client, require_local_b
     """
     import os
 
-    from conftest import TEST_PASSWORD, TEST_USERNAME
+    from qa_env import TEST_PASSWORD, TEST_USERNAME
 
     owner = backend_client.post(
         "/api/v1/auth/login", json={"username": TEST_USERNAME, "password": TEST_PASSWORD}
@@ -152,3 +170,82 @@ def test_cross_user_resource_access_returns_3002(backend_client, require_local_b
         f"跨用户访问应返回 403，实为 HTTP {response.status_code}：{response.text}"
     )
     assert response.json()["code"] == 3002, response.text
+
+
+# ---------------------------------------------------------------------------
+# 角色型 3002（D-003 裁决方案 B：JWT roles 声明 + @PreAuthorize）
+# ---------------------------------------------------------------------------
+def test_login_response_declares_roles_claim(account_login) -> None:
+    """断言：登录响应下发 ``roles`` 角色声明（方案 B 的前提）。
+
+    Args:
+        account_login: 主测试账号登录结果。
+    """
+    assert account_login["roles"], "登录响应未下发 roles 声明（D-003 方案 B 未生效）"
+    for role in account_login["roles"]:
+        assert role in ("ADMIN", "USER"), f"未知角色取值：{account_login['roles']}"
+
+
+def test_user_role_calling_admin_only_operation_returns_3002(
+    backend_client, require_local_backend, user_account
+) -> None:
+    """断言：USER 调用 ADMIN-only 操作返回 3002（角色型越权）。
+
+    D-003 裁决方案 B 落地细则⑤：USER 调用 ADMIN-only 操作 → 3002。
+    当前 ADMIN-only 操作为 ``DELETE /api/v1/locations/{id}``。
+
+    Args:
+        backend_client: 后端客户端。
+        require_local_backend: 本地环境守卫。
+        user_account: USER 角色账号登录结果。
+    """
+    assert "USER" in user_account["roles"], user_account["roles"]
+
+    created = backend_client.post(
+        PLANS_PATH,
+        json=save_location_payload(name="QA-角色越权用例方案"),
+        headers=bearer(user_account["token"]),
+    )
+    if created.status_code != 200:
+        pytest.skip(f"待环境就绪后执行：方案保存接口不可用（HTTP {created.status_code}）")
+    plan_id = created.json()["data"]["id"]
+
+    response = backend_client.delete(
+        f"{PLANS_PATH}/{plan_id}", headers=bearer(user_account["token"])
+    )
+    assert response.status_code == 403, (
+        f"USER 调用 ADMIN-only 操作应返回 403，实为 HTTP {response.status_code}：{response.text}"
+    )
+    body = response.json()
+    assert body["code"] == 3002, body
+
+
+def test_admin_role_calling_admin_only_operation_is_allowed(
+    backend_client, require_local_backend, admin_account
+) -> None:
+    """断言：ADMIN 调用同一 ADMIN-only 操作成功（正向对照）。
+
+    没有这条对照就无法区分「3002 来自角色判定」与「该接口对所有角色都拒绝」。
+
+    Args:
+        backend_client: 后端客户端。
+        require_local_backend: 本地环境守卫。
+        admin_account: ADMIN 角色账号登录结果。
+    """
+    assert "ADMIN" in admin_account["roles"], admin_account["roles"]
+
+    created = backend_client.post(
+        PLANS_PATH,
+        json=save_location_payload(name="QA-角色正向对照方案"),
+        headers=bearer(admin_account["token"]),
+    )
+    if created.status_code != 200:
+        pytest.skip(f"待环境就绪后执行：方案保存接口不可用（HTTP {created.status_code}）")
+    plan_id = created.json()["data"]["id"]
+
+    response = backend_client.delete(
+        f"{PLANS_PATH}/{plan_id}", headers=bearer(admin_account["token"])
+    )
+    assert response.status_code == 200, (
+        f"ADMIN 调用 ADMIN-only 操作应成功，实为 HTTP {response.status_code}：{response.text}"
+    )

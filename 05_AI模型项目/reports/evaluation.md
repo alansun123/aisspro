@@ -2,7 +2,8 @@
 
 > **切片**：Sprint 1 垂直切片 MVP · V2（AI 算法）
 > **模型版本**：`xgb-loc-v1`（单一来源 `config.MODEL_VERSION`，见 §8.4 缺陷 D-001）
-> **生成时间**：2026-12-05T05:44:27Z（D-001 修复后重训与复核；训练产物 `trained_at=2026-12-05T05:33:52Z`）
+> **生成时间**：2026-12-06（解释器统一钉 3.12 后在权威环境重训；训练产物 `trained_at=2026-12-06T04:10:16Z`）
+> **运行环境**：Python 3.12.16 / Linux（arm64 与 amd64 实测逐位一致；与 `ai.Dockerfile` 的 `python:3.12-slim` 及 CI 同为 Linux，见 §8.6 / §8.7）
 > **报告人**：A3 AIEngineer
 > **数据来源**：**SYNTHETIC DATA（合成数据）**
 
@@ -52,10 +53,10 @@
 
 | 维度 | 真值构成 | 观测噪声 σ | 实测 R²（test） |
 |---|---|---|---|
-| `traffic` 人流量 | 0.50·POI饱和 + 0.30·中心度 + 0.20·人口密度 | 5.0 + 3.2 | **0.9169** |
-| `population` 客群匹配度 | 0.58·人口密度 + 0.22·业态客群系数 + 0.12·中心度 + 0.08·POI | 6.0 + 5.0 | **0.8308** |
-| `rent` 租金性价比 | 0.66·(1 − 租金负载) + 0.18·人口密度 + 0.10·中心度 | 5.0 + 6.0 | **0.6584** |
-| `competition` 竞争环境 | 0.70·(1 − 竞争强度) + 0.18·(1 − 中心度) + 0.12·(1 − 人口密度) | 6.5 + 3.9 | **0.8886** |
+| `traffic` 人流量 | 0.50·POI饱和 + 0.30·中心度 + 0.20·人口密度 | 5.0 + 3.2 | **0.9162** |
+| `population` 客群匹配度 | 0.58·人口密度 + 0.22·业态客群系数 + 0.12·中心度 + 0.08·POI | 6.0 + 5.0 | **0.8373** |
+| `rent` 租金性价比 | 0.66·(1 − 租金负载) + 0.18·人口密度 + 0.10·中心度 | 5.0 + 6.0 | **0.6516** |
+| `competition` 竞争环境 | 0.70·(1 − 竞争强度) + 0.18·(1 − 中心度) + 0.12·(1 − 人口密度) | 6.5 + 3.9 | **0.8890** |
 | `visibility` 可视性与可达性 | 0.45·POI饱和 + 0.32·中心度 + 0.15·人口密度 | 6.0 + 4.8 | **0.7918** |
 
 > **信号强度的设计意图**：让每个维度都存在**可学习但非平凡**的信号
@@ -120,10 +121,12 @@ train/serve max abs diff: 0.0 -> CONSISTENT
 2. 在 **train** 上分别训练 XGBoost 与 LightGBM：
    * 5 个维度回归器（独立模型，各自拟合对应 `y_*` 目标）
    * 1 个适配性分类器（拟合 `y_suitable`）；
-3. 在 **valid** 上对比择优：分类看 ROC-AUC / F1，回归看平均 R² / RMSE；
-4. 择优规则：**AUC 优先，其次回归平均 R²，再次平均 RMSE 更小者**；
-5. 用 **train + valid 重训**胜出算法；
-6. 在**完全未参与训练与择优的 test 集（600 条）**上上报最终指标 —— 下文所有「最终指标」均来自这一步。
+3. 在 **valid** 上对比两种算法：分类看 ROC-AUC / F1，回归看平均 R² / RMSE；
+4. **生产算法由冻结版本号钉死**：`xgb-loc-v1` → `xgboost`
+   （`config.MODEL_VERSION_ALGORITHM`，Chief 裁决 R-1）。对比结果与「验证集最优算法」
+   仅作**信息性记录**，**不决定生产算法**；
+5. 用 **train + valid 重训**该生产算法；
+6. 在**完全未参与训练与对比的 test 集（600 条）**上上报最终指标 —— 下文所有「最终指标」均来自这一步。
 
 **超参数**（两算法除实现框架外保持同等调优力度）：
 
@@ -141,41 +144,50 @@ train/serve max abs diff: 0.0 -> CONSISTENT
 
 ## 四、实测指标
 
-### 4.1 验证集：XGBoost vs LightGBM 对比
+### 4.1 验证集：XGBoost vs LightGBM 对比（信息性记录）
 
-| 维度 | XGBoost RMSE | XGBoost R² | LightGBM RMSE | LightGBM R² | 胜出 |
+| 维度 | XGBoost RMSE | XGBoost R² | LightGBM RMSE | LightGBM R² | 更优 |
 |---|---|---|---|---|---|
-| `traffic` | **6.6699** | **0.9225** | 7.0083 | 0.9144 | XGBoost |
-| `population` | **8.4396** | **0.8001** | 8.6819 | 0.7885 | XGBoost |
-| `rent` | **8.2084** | **0.5957** | 8.3429 | 0.5824 | XGBoost |
-| `competition` | **9.6196** | **0.8702** | 9.9754 | 0.8604 | XGBoost |
-| `visibility` | **10.5297** | **0.7892** | 10.9372 | 0.7726 | XGBoost |
-| **平均** | **8.6934** | **0.7955** | 8.9891 | 0.7837 | **XGBoost** |
+| `traffic` | **6.6227** | **0.9236** | 7.0083 | 0.9144 | XGBoost |
+| `population` | **8.5090** | **0.7968** | 8.6819 | 0.7885 | XGBoost |
+| `rent` | **8.1388** | **0.6025** | 8.3429 | 0.5824 | XGBoost |
+| `competition` | **9.6353** | **0.8698** | 9.9754 | 0.8604 | XGBoost |
+| `visibility` | **10.5783** | **0.7872** | 10.9372 | 0.7726 | XGBoost |
+| **平均** | **8.6968** | **0.7960** | 8.9891 | 0.7837 | **XGBoost** |
 
 | 适配性分类器 | Accuracy | Precision | Recall | F1 | **ROC-AUC** |
 |---|---|---|---|---|---|
-| XGBoost | **0.8883** | **0.8812** | **0.9068** | **0.8938** | **0.9586** |
-| LightGBM | 0.8767 | 0.8715 | 0.8939 | 0.8825 | 0.9584 |
+| XGBoost | **0.8883** | **0.8812** | **0.9068** | **0.8938** | 0.9583 |
+| LightGBM | 0.8767 | 0.8715 | 0.8939 | 0.8825 | **0.9584** |
 
-> **择优结论：XGBoost 胜出**（5 个维度全部胜出，分类 AUC 亦领先），
-> 模型版本定为 `xgb-loc-v1`。
+> **信息性对比结论（回归）**：XGBoost 在 5 个维度的验证集 RMSE / R² 上**全部更优**，
+> 平均 R² 0.7960 vs 0.7837、平均 RMSE 8.6968 vs 8.9891。
+>
+> **信息性对比结论（分类）**：LightGBM 的 ROC-AUC 0.9584 **略高于** XGBoost 的 0.9583
+> （差 0.0001）。按「AUC 优先」的对比规则，**本轮验证集最优算法为 LightGBM**；
+> 但该差值远在噪声量级内（F1 反而是 XGBoost 0.8938 更高），
+> **不构成更换生产算法的依据**。
+>
+> **生产算法不由该对比决定**，而由冻结版本号 `xgb-loc-v1` 钉死为 `xgboost`
+> （Chief 裁决 R-1，详见 §8.5）。本轮正是「验证集最优 ≠ 生产算法」的情形，
+> 按裁决**以冻结版本号为准**，不得在 `xgb-loc-v1` 名下换算法。
 
-### 4.2 最终指标（test 集，600 条，未参与训练与择优）
+### 4.2 最终指标（test 集，600 条，未参与训练与对比）
 
 | 维度 | RMSE | MAE | **R²** |
 |---|---|---|---|
-| `traffic` 人流量 | 7.0921 | 5.6921 | **0.9169** |
-| `population` 客群匹配度 | 8.0765 | 6.4295 | **0.8308** |
-| `rent` 租金性价比 | 8.0370 | 6.4272 | **0.6584** |
-| `competition` 竞争环境 | 9.1731 | 7.3049 | **0.8886** |
-| `visibility` 可视性与可达性 | 10.5381 | 8.3383 | **0.7918** |
-| **平均** | **8.5834** | — | **0.8173** |
+| `traffic` 人流量 | 7.1219 | 5.7160 | **0.9162** |
+| `population` 客群匹配度 | 7.9193 | 6.3212 | **0.8373** |
+| `rent` 租金性价比 | 8.1172 | 6.5000 | **0.6516** |
+| `competition` 竞争环境 | 9.1586 | 7.3157 | **0.8890** |
+| `visibility` 可视性与可达性 | 10.5367 | 8.2707 | **0.7918** |
+| **平均** | **8.5707** | — | **0.8172** |
 
 **适配性分类器（test 集）**：
 
 | Accuracy | Precision | Recall | F1 | **ROC-AUC** |
 |---|---|---|---|---|
-| 0.8817 | 0.8774 | 0.8971 | 0.8871 | **0.9564** |
+| 0.8817 | 0.8750 | 0.9003 | 0.8875 | **0.9550** |
 
 ### 4.3 混淆矩阵
 
@@ -185,31 +197,31 @@ test 集 600 条，混淆矩阵：
 
 | | 预测：不建议(0) | 预测：建议(1) |
 |---|---|---|
-| **实际：不建议(0)** | **250**（正确） | 39（漏判为可进） |
-| **实际：建议(1)** | 32（误判为不可进） | **279**（正确） |
+| **实际：不建议(0)** | **249**（正确） | 40（漏判为可进） |
+| **实际：建议(1)** | 31（误判为不可进） | **280**（正确） |
 
-* 召回率 0.8971 —— 真实可进点位的 89.7% 被正确识别；
-* 精确率 0.8774 —— 判为可进的点位中 87.7% 确实可进；
+* 召回率 0.9003 —— 真实可进点位的 90.0% 被正确识别；
+* 精确率 0.8750 —— 判为可进的点位中 87.5% 确实可进；
 * 误判 71 条，占 11.8%，主要来自 `rent` 维度噪声较大的区域。
 
 ---
 
 ## 五、特征重要性
 
-胜出模型（5 个维度回归器）按 gain 归一化后的均值：
+生产模型（`xgboost`，5 个维度回归器）按 gain 归一化后的均值：
 
 | 排名 | 特征 | 重要度 | 解读 |
 |---|---|---|---|
-| 1 | `poi_count` | 0.2711 | POI 密度是选址的第一驱动因素 |
-| 2 | `log_poi_count` | 0.1139 | 对数压缩后的 POI 密度（长尾区区分度） |
-| 3 | `population_density` | 0.1005 | 客群规模 |
-| 4 | `dist_center_km` | 0.0894 | 地段位置（距离市中心） |
-| 5 | `centrality_index` | 0.0883 | 地段中心度 |
-| 6 | `log_population_density` | 0.0775 | 人口密度的非线性变换 |
-| 7 | `rent_per_sqm` | 0.0702 | 绝对租金水平 |
-| 8 | `brand_rent_tolerance` | 0.0393 | 业态租金承受力 |
-| 9 | `brand_poi_sensitivity` | 0.0273 | 业态 POI 敏感度 |
-| 10 | `brand_is_咖啡` | 0.0204 | 业态 one-hot（其余 one-hot 均 < 0.013） |
+| 1 | `log_poi_count` | 0.2439 | 对数压缩后的 POI 密度（长尾区区分度） |
+| 2 | `poi_count` | 0.1803 | POI 密度是选址的第一驱动因素 |
+| 3 | `log_population_density` | 0.1175 | 人口密度的非线性变换 |
+| 4 | `centrality_index` | 0.0975 | 地段中心度 |
+| 5 | `rent_per_sqm` | 0.0721 | 绝对租金水平 |
+| 6 | `population_density` | 0.0671 | 客群规模 |
+| 7 | `dist_center_km` | 0.0534 | 地段位置（距离市中心） |
+| 8 | `brand_rent_tolerance` | 0.0395 | 业态租金承受力 |
+| 9 | `brand_poi_sensitivity` | 0.0255 | 业态 POI 敏感度 |
+| 10 | `brand_is_咖啡` | 0.0160 | 业态 one-hot（其余 one-hot 均 < 0.009） |
 
 > 说明：`brand_is_便利店` 的重要度为 0.0000 —— 树模型从未在该列上分裂。
 > 原因是业态的整体影响已被 3 项连续型业态系数（`brand_*`）吸收，
@@ -313,7 +325,7 @@ curl -s -X POST http://127.0.0.1:8000/api/v1/ai/score \
 ```bash
 cd 05_AI模型项目
 brew install libomp                      # macOS 需 LLVM OpenMP 运行时
-python3 -m venv .venv                    # 需 arm64 原生 Python（Homebrew Python 3.13）
+/opt/homebrew/opt/python@3.12/bin/python3.12 -m venv .venv   # 解释器必须为 3.12
 .venv/bin/pip install -r requirements.txt
 ```
 
@@ -334,12 +346,12 @@ AISSPRO AI 评分模型训练 —— SYNTHETIC DATA（合成数据，非甲方�
 [划分] train=1800 valid=600 test=600 (seed=42, 分层抽样)
 
 [训练] XGBoost ...
-  - traffic      valid RMSE=6.6699 MAE=5.3182 R²=0.9225
-  - population   valid RMSE=8.4396 MAE=6.8513 R²=0.8001
-  - rent         valid RMSE=8.2084 MAE=6.6364 R²=0.5957
-  - competition  valid RMSE=9.6196 MAE=7.6963 R²=0.8702
-  - visibility   valid RMSE=10.5297 MAE=8.3440 R²=0.7892
-  - suitability  valid ACC=0.8883 P=0.8812 R=0.9068 F1=0.8938 AUC=0.9586
+  - traffic      valid RMSE=6.6227 MAE=5.2757 R²=0.9236
+  - population   valid RMSE=8.5090 MAE=6.8743 R²=0.7968
+  - rent         valid RMSE=8.1388 MAE=6.5678 R²=0.6025
+  - competition  valid RMSE=9.6353 MAE=7.6922 R²=0.8698
+  - visibility   valid RMSE=10.5783 MAE=8.4424 R²=0.7872
+  - suitability  valid ACC=0.8883 P=0.8812 R=0.9068 F1=0.8938 AUC=0.9583
 
 [训练] LightGBM ...
   - traffic      valid RMSE=7.0083 MAE=5.5950 R²=0.9144
@@ -350,22 +362,24 @@ AISSPRO AI 评分模型训练 —— SYNTHETIC DATA（合成数据，非甲方�
   - suitability  valid ACC=0.8767 P=0.8715 R=0.8939 F1=0.8825 AUC=0.9584
 
 ==============================================================================
-[择优] 候选算法对比（验证集）
+[对比] 候选算法验证集指标（信息性记录，不决定生产算法）
 ==============================================================================
 算法             mean R²   mean RMSE       AUC        F1
-XGBoost         0.7955      8.6934    0.9586    0.8938
+XGBoost         0.7960      8.6968    0.9583    0.8938
 LightGBM        0.7837      8.9891    0.9584    0.8825
 
-[择优] 胜出算法：XGBoost（AUC 优先，其次平均 R²）
-[版本] xgb-loc-v1（算法 xgboost，与冻结契约一致）
+[对比] 验证集最优算法：LightGBM（AUC 优先，其次平均 R²）—— 仅信息性记录
+[生产] 生产算法由冻结版本号钉死：xgb-loc-v1 → xgboost（XGBoost）
+[提示] 验证集最优算法（lightgbm）与生产算法（xgboost）不同。按 Chief 裁决 R-1，生产算法以冻结版本号 xgb-loc-v1 为准，不得在该版本号名下换算法；如需改用 lightgbm，须走版本号变更流程（报 Chief → 登记看板 → 契约面对齐）。
+[版本] xgb-loc-v1（生产算法 xgboost，与冻结契约一致）
 
 [重训] 在 train+valid 上重训 XGBoost ...
-  - traffic      test RMSE=7.0921 MAE=5.6921 R²=0.9169
-  - population   test RMSE=8.0765 MAE=6.4295 R²=0.8308
-  - rent         test RMSE=8.0370 MAE=6.4272 R²=0.6584
-  - competition  test RMSE=9.1731 MAE=7.3049 R²=0.8886
-  - visibility   test RMSE=10.5381 MAE=8.3383 R²=0.7918
-  - suitability  test ACC=0.8817 P=0.8774 R=0.8971 F1=0.8871 AUC=0.9564
+  - traffic      test RMSE=7.1219 MAE=5.7160 R²=0.9162
+  - population   test RMSE=7.9193 MAE=6.3212 R²=0.8373
+  - rent         test RMSE=8.1172 MAE=6.5000 R²=0.6516
+  - competition  test RMSE=9.1586 MAE=7.3157 R²=0.8890
+  - visibility   test RMSE=10.5367 MAE=8.2707 R²=0.7918
+  - suitability  test ACC=0.8817 P=0.8750 R=0.9003 F1=0.8875 AUC=0.9550
 
 [产出]
   模型二进制 : .../models/artifacts/model.joblib
@@ -425,13 +439,17 @@ INFO:     Uvicorn running on http://0.0.0.0:8010 (Press CTRL+C to quit)
 
 ### 7.5 可复现性验证
 
+在**权威环境**（Python 3.12.16 / Linux arm64，与 `ai.Dockerfile` 及 CI 一致）
 连续执行两次训练，比对 `metrics.json`（剔除 `trained_at` 时间戳）：
 
 ```
 两次训练指标完全一致: True
-run1 test AUC: 0.9564 | run2 test AUC: 0.9564
-run1 mean R2: 0.8173 | run2 mean R2: 0.8173
+run1 test AUC: 0.955 | run2 test AUC: 0.955
+run1 mean R2: 0.8172 | run2 mean R2: 0.8172
 ```
+
+> 可复现口径：**同一操作系统 + 同一解释器 + 同一钉版**下逐位可复现。
+> 跨操作系统（macOS vs Linux）XGBoost 结果会有小幅差异，详见 §8.7。
 
 ---
 
@@ -451,7 +469,7 @@ run1 mean R2: 0.8173 | run2 mean R2: 0.8173
 `rent / (RENT_REFERENCE × rent_tolerance)`（更贴近业务含义：业态越能承受高租金，
 同等租金对其负担越轻）；该维度观测噪声 σ 由 7.0 降至 5.0。
 
-**结果**：R² 0.1716 → **0.6584**，其余维度指标不变。
+**结果**：R² 0.1716 → **0.6584**（3.12 权威环境现值 **0.6516**），其余维度指标不变。
 
 ### 8.2 5 个维度共用同一个模型 —— 训练脚本对象复用缺陷
 
@@ -502,9 +520,8 @@ run1 mean R2: 0.8173 | run2 mean R2: 0.8173
    可用环境变量 `AI_MODEL_VERSION` 覆盖）；
 2. `models/train.py` 改为 `model_version = MODEL_VERSION`，不再自行拼装；
 3. 新增 `config.py::MODEL_VERSION_ALGORITHM`（版本号 → 算法标识），
-   训练时校验「胜出算法」与「冻结版本号」是否自洽 —— 若将来 LightGBM 胜出而版本号
-   仍是 `xgb-loc-v1`，训练脚本**直接报错**，强制走契约变更流程
-   （报 Chief 批准并登记看板）后才能改版本号，杜绝同类漂移复发；
+   训练时校验版本号已登记对应算法，否则**直接报错**，杜绝同类漂移复发；
+   （该映射的语义已由 Chief 裁决 R-1 升级为「**版本号钉死生产算法**」，见 §8.5）；
 4. 服务启动时比对「产物版本号」与「`config.MODEL_VERSION`」，不一致时打告警日志
    （响应仍返回产物中的真实版本号），提示重新生成产物；
 5. 新增 4 项回归测试（版本号等于冻结契约值 / 产物版本号等于 `config.MODEL_VERSION` /
@@ -513,6 +530,133 @@ run1 mean R2: 0.8173 | run2 mean R2: 0.8173
 **结果**：重训后 `metadata.json` / `metrics.json` / `/health` / `/api/v1/ai/score`
 **四处版本号统一为 `xgb-loc-v1`**；模型指标**未受任何影响**
 （重训后 test 集 R² 与 AUC 与修正前完全一致）。
+
+### 8.5 择优结果不可复现 —— Chief 裁决 R-1（生产算法钉死 + 依赖钉版本）
+
+**现象**：CI `Build Images → 构建 AI 镜像` 失败。`08_基础设施/docker/ai.Dockerfile`
+第 61–65 行执行 `python models/train.py` 抛 `RuntimeError`：
+「胜出算法为 lightgbm，但冻结版本号 xgb-loc-v1 对应算法 xgboost，二者不自洽」
+（该守卫是 §8.4 为 D-001 加的）。
+
+**根因**：`ai.Dockerfile` 用 `pip install -r requirements.txt`，而 `requirements.txt`
+当时是**区间约束**（`xgboost>=2.0,<4.0`、`lightgbm>=4.3,<5.0`、`scikit-learn>=1.4,<2.0`、
+numpy / pandas 同理）→ 镜像内解析到比本地更新的库版本。seed 固定、样本量相同，
+**验证集择优结果仍发生翻转**（本地 xgboost 0.7955 > lightgbm 0.7837；镜像内相反）。
+
+> **结论：当时的择优结果依赖环境，不可复现。** 这不是守卫写错了 ——
+> 守卫的方向（版本号与算法必须自洽）是对的，错在「让择优结果反过来决定生产算法」。
+
+**Chief 裁决 R-1（2026-12-05，不改冻结契约）**：
+
+1. **版本号钉死算法**：生产算法 = `MODEL_VERSION_ALGORITHM[MODEL_VERSION]`
+   （`xgb-loc-v1` → `xgboost`）。训练脚本按该算法产出模型；
+   XGBoost / LightGBM 的对比**继续执行但降级为信息性记录**
+   （写入 `metadata.validation_comparison` 与 `metadata.algorithm_selection`），
+   **不得再由择优结果决定生产算法**；
+2. **可复现**：`requirements.txt` 全部依赖钉到**精确版本**（`==`），
+   镜像构建不得依赖「当前最新解析结果」；
+3. **保留守卫**：将来若确实要用 LightGBM 上线，必须走版本号变更
+   （`lgbm-loc-v1`）→ 报 Chief → 登记看板 → 契约面对齐；
+   **严禁在 `xgb-loc-v1` 名下换算法**；
+4. LightGBM 若确有上线价值，另行提交「版本号变更申请」（含实测指标对比与影响面），
+   由 Chief 转产品负责人，**不得自行改 `MODEL_VERSION`**。
+
+**落地**：
+
+| 改动 | 内容 |
+|---|---|
+| `models/train.py` | 生产算法改由 `MODEL_VERSION_ALGORITHM[MODEL_VERSION]` 决定；验证集对比降级为信息性记录（原「择优胜出即生产算法」逻辑移除）；不再因「最优算法 ≠ 冻结算法」报错，改为打印提示；`metadata` 新增 `algorithm_selection`（policy / production_algorithm / informational_winner / winner_matches_production）；LightGBM 加 `deterministic=True` + `force_col_wise=True` |
+| `src/aisspro_ai/config.py` | `MODEL_VERSION_ALGORITHM` 语义升级为「版本号 → **生产算法**」的权威映射 |
+| `requirements.txt` | 全部依赖由区间约束改为 `==` 精确版本（xgboost 3.4.1 / lightgbm 4.7.0 / scikit-learn 1.9.1 / numpy 2.2.6 / pandas 3.1.2 等） |
+
+**结果**：`metadata.json` 为 `model_version=xgb-loc-v1` / `algorithm=xgboost` /
+`algorithm_selection.production_algorithm=xgboost`；31 passed、flake8 零告警。
+生产算法仍为 xgboost，**模型选型未变**；本报告 §四 的指标为 **Linux 容器**实测值
+（与 macOS 本地值有小幅差异，见 §8.7）。
+
+### 8.6 解释器版本导致 pip 解算失败 —— 钉版必须同时钉解释器
+
+**现象**：钉死依赖版本后，CI `Unit Test → AI 单元测试` 仍红：
+
+```
+ERROR: Cannot install -r requirements.txt (line 25) and numpy==2.2.6 because these
+package versions have conflicting dependencies.
+The conflict is caused by:
+    The user requested numpy==2.2.6
+    pandas 3.1.2 depends on numpy>=2.3.3; python_version >= "3.14"
+ERROR: ResolutionImpossible
+```
+
+**根因**：`pandas 3.1.2` 对 numpy 的依赖**按解释器版本条件化**。实测
+`importlib.metadata.requires("pandas")`：
+
+```
+numpy>=2.0.2; python_version < "3.14"
+numpy>=2.3.3; python_version >= "3.14"
+```
+
+CI runner 未固定解释器时默认 Python 3.14，此时钉死的 `numpy==2.2.6` 与
+`pandas 3.1.2` 冲突。**同一份钉版在 Python 3.12 下完全可解** ——
+`ai.Dockerfile`（`python:3.12-slim`）内实际安装版本与 `requirements.txt` 逐项相等：
+
+```
+numpy==2.2.6  pandas==3.1.2  scikit-learn==1.9.1  xgboost==3.4.1  lightgbm==4.7.0
+fastapi==0.165.1  uvicorn==0.55.0  pydantic==2.14.4  joblib==1.6.0  matplotlib==3.11.2
+```
+
+本地 Python 3.12.16（arm64）执行 `pip install -r requirements.txt` 同样解算成功：
+
+```
+Successfully installed ... numpy-2.2.6 ... pandas-3.1.2 ... scikit-learn-1.9.1
+xgboost-3.4.1 lightgbm-4.7.0 fastapi-0.165.1 pydantic-2.14.4 uvicorn-0.55.0
+joblib-1.6.0 matplotlib-3.11.2 pytest-9.2.0 httpx-0.29.0 PyYAML-6.0.4
+```
+
+> **结论：可复现 = 钉库版本 + 钉解释器版本，两者必须与 CI / 镜像实际环境一致。**
+
+**落地**：
+
+- `pyproject.toml` 增加 `requires-python = ">=3.12,<3.13"`，把口径前置 ——
+  非 3.12 直接拒绝安装，而不是给出难懂的 `ResolutionImpossible`；
+- 本地开发环境对齐到 Python 3.12.16（arm64）；
+- CI 侧由 @DevOps 在 `ci.yml` 用 `actions/setup-python` 固定 `3.12`
+  （`ci.yml` 属 @DevOps 专属目录，AI 侧不改动）。
+
+### 8.7 跨操作系统差异 —— 指标口径以 Linux 容器 / CI 为准
+
+同一份代码、同一 seed（42）、同一钉版组合、**同一 CPU 架构（arm64）**下，
+不同操作系统给出的 XGBoost 结果有小幅差异；LightGBM 因
+`deterministic=True` + `force_col_wise=True` 跨 OS **完全一致**：
+
+| 指标 | macOS arm64 / 3.13.2 | macOS arm64 / 3.12.16 | Linux arm64 / 3.12.16（本报告采用） |
+|---|---|---|---|
+| XGBoost 验证集 mean R² | 0.7955 | 0.7955 | 0.7960 |
+| XGBoost 验证集 AUC | 0.9586 | 0.9586 | 0.9583 |
+| LightGBM 验证集 mean R² | 0.7837 | 0.7837 | 0.7837 |
+| LightGBM 验证集 AUC | 0.9584 | 0.9584 | 0.9584 |
+| 验证集最优算法（信息性） | XGBoost | XGBoost | **LightGBM**（AUC 高 0.0001） |
+| test mean R² | 0.8173 | 0.8173 | 0.8172 |
+| test AUC | 0.9564 | 0.9564 | 0.9550 |
+
+**归因结论（实测）**：
+
+1. **解释器版本不是成因** —— macOS 上 3.13.2 与 3.12.16 结果逐位一致；
+2. **CPU 架构不是成因** —— 上表三列均为 arm64；
+3. **操作系统是成因** —— macOS 与 Linux 的 libm / 数值库实现不同，
+   使 XGBoost 的直方图分箱与分裂阈值出现细微差别；
+4. **Linux 上 CPU 架构无影响** —— 另在 `linux/amd64` 容器内实测，
+   与 `linux/arm64` 逐位一致（valid xgboost 0.7960 / 8.6968 / 0.9583 / 0.8938，
+   test mean R² 0.8172、AUC 0.9550，验证集最优同为 LightGBM）。
+   CI runner 为 `ubuntu-latest`（linux/amd64），**本报告数值即 CI 将产出的数值**。
+
+因此「本地与镜像内择优记录逐位一致」在跨操作系统前提下**不可达成**；
+可复现口径为**同一操作系统 + 同一解释器 + 同一钉版**下逐位可复现
+（§7.5 已在 Linux 容器内连续两次训练验证一致）。
+
+**本报告口径**：§四 全部指标与 `assets/confusion_matrix.png` 均取自
+**Linux 容器**（与 `ai.Dockerfile` / CI 同为 Linux）的实测值；
+macOS 本地仅用于开发自检，其数字与本报告会有上述小幅差异。
+生产算法在三种环境下均为 `xgboost`（由冻结版本号钉死），不受该差异影响。
 
 ---
 
@@ -528,6 +672,8 @@ run1 mean R2: 0.8173 | run2 mean R2: 0.8173
 | 6 | 业态影响在合成数据中偏弱（重要度合计 < 0.12） | 不可据此推断真实业务中业态的影响程度 | 真实数据到位后重新评估业态系数 |
 | 7 | 空间聚合依赖 @DataEngineer 的 `GET /api/v1/data/poi` | AI 侧不独立完成半径 POI 统计 | 切片链路需 @DataEngineer 先交付接口 3 |
 | 8 | 枚举取值域已对齐看板 2026-12-05 冻结裁决（`brand_type` 6 值、`risk_level` 3 值） | 无 | ✅ 本目录**无需改动**；`pois.category` 8 值由 A4/A2/A5 负责 |
+| 9 | 解释器统一为 3.12 且指标口径改为 Linux 后，**模型产物与此前不同** | QA 已刷新的 A/B 报告数字（模型臂 MAE 3.0471 等）不再对应当前产物 | @QA 用当前产物重跑 `ab/run_ab_test.py` 并刷新 `reports/ab/*`；**判定口径不变**（5 分 MAE 门槛不调、Top-10 仍只作独立指标、inconclusive 不宣布胜出） |
+| 10 | 跨操作系统（macOS vs Linux）XGBoost 指标有小幅差异 | macOS 本地数字与本报告 / CI 数字不可直接对比 | 报告口径以 **Linux 容器 / CI** 为准（§8.7）；macOS 本地仅作开发自检 |
 
 ---
 

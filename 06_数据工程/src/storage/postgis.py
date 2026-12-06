@@ -264,6 +264,11 @@ class PostgisLoader:
     def _upsert_pois(self, cursor: Any, rows: Sequence[Dict[str, Any]]) -> int:
         """按源系统自然键 upsert POI（含扩展属性表）。
 
+        对 **内容未变化** 的记录不执行 UPDATE：``pois.geom`` 是 STORED 生成列，
+        每次 UPDATE 都会重写该列并使 GiST 空间索引膨胀（膨胀后查询计划器会
+        弃用空间索引改走普通索引，半径圈查询性能显著下降）。跳过无变化行
+        既保持幂等语义，也避免表与空间索引的物理膨胀。
+
         Args:
             cursor: 数据库游标。
             rows: POI 记录。
@@ -294,14 +299,17 @@ class PostgisLoader:
             )
             if source_key in mapping:
                 poi_id = mapping[source_key]
+                # 仅当业务字段确实发生变化时才 UPDATE，避免重写 STORED 生成列 geom
                 cursor.execute(
                     """
                     UPDATE pois
                        SET name = %s, category = %s, longitude = %s, latitude = %s,
                            address = %s, source = %s
                      WHERE id = %s
+                       AND (name, category, longitude, latitude, address, source)
+                           IS DISTINCT FROM (%s, %s, %s, %s, %s, %s)
                     """,
-                    payload + (poi_id,),
+                    payload + (poi_id,) + payload,
                 )
             else:
                 cursor.execute(
@@ -337,6 +345,13 @@ class PostgisLoader:
                     open_hours = EXCLUDED.open_hours,
                     extra = EXCLUDED.extra,
                     updated_at = now()
+                WHERE (poi_attributes.source_poi_id, poi_attributes.rating,
+                       poi_attributes.review_count, poi_attributes.business_area_sqm,
+                       poi_attributes.tel, poi_attributes.open_hours, poi_attributes.extra)
+                      IS DISTINCT FROM
+                      (EXCLUDED.source_poi_id, EXCLUDED.rating,
+                       EXCLUDED.review_count, EXCLUDED.business_area_sqm,
+                       EXCLUDED.tel, EXCLUDED.open_hours, EXCLUDED.extra)
                 """,
                 (
                     poi_id,
@@ -362,6 +377,9 @@ class PostgisLoader:
     ) -> int:
         """按唯一键通用 upsert。
 
+        与 :meth:`_upsert_pois` 同理：内容未变化的行不执行 UPDATE，避免
+        重复导入造成的表膨胀与索引退化。
+
         Args:
             cursor: 数据库游标。
             table: 目标表。
@@ -377,7 +395,16 @@ class PostgisLoader:
         placeholders = ", ".join(["%s"] * len(columns))
         column_sql = ", ".join(columns)
         update_sql = ", ".join(f"{col} = EXCLUDED.{col}" for col in columns if col != key_column)
-        conflict_sql = f"ON CONFLICT ({key_column}) DO UPDATE SET {update_sql}, updated_at = now()"
+        # 值未变化的行不执行 UPDATE：避免重复导入时无谓地重写行与索引
+        comparable = [col for col in columns if col != key_column]
+        where_sql = ""
+        if comparable:
+            current = ", ".join(f"{table}.{col}" for col in comparable)
+            incoming = ", ".join(f"EXCLUDED.{col}" for col in comparable)
+            where_sql = f" WHERE ({current}) IS DISTINCT FROM ({incoming})"
+        conflict_sql = (
+            f"ON CONFLICT ({key_column}) DO UPDATE SET {update_sql}, updated_at = now(){where_sql}"
+        )
         values = [tuple(_coerce(row.get(col)) for col in columns) for row in rows]
         cursor.executemany(
             f"INSERT INTO {table} ({column_sql}) VALUES ({placeholders}) {conflict_sql}",

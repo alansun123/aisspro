@@ -23,3 +23,6 @@ testpaths = ["tests"]
 pythonpath = ["."]
 addopts = "-q"
 filterwarnings = ["ignore::DeprecationWarning"]
+markers = [
+    "integration: 需要真实 PostGIS / Redis 服务的集成用例（CI Integration Test 阶段以 -m integration 执行；显式请求时缺服务即失败，禁止空跑）",
+]
