@@ -4,6 +4,7 @@ import com.xiangmeng.locationsystem.common.api.PageResult;
 import com.xiangmeng.locationsystem.common.exception.BusinessException;
 import com.xiangmeng.locationsystem.common.exception.ErrorCode;
 import com.xiangmeng.locationsystem.common.util.GeoUtils;
+import com.xiangmeng.locationsystem.common.util.MaskingUtils;
 import com.xiangmeng.locationsystem.location.dto.LocationDetailResponse;
 import com.xiangmeng.locationsystem.location.dto.LocationQueryResult;
 import com.xiangmeng.locationsystem.location.dto.LocationScoreView;
@@ -110,12 +111,13 @@ public class LocationService {
             if (persisted != null) {
                 location = persisted;
             }
-            log.info("保存选址方案: id={} name={} brandType={}", location.getId(), location.getName(),
-                    location.getBrandType());
+            log.info("保存选址方案: id={} name={} brandType={}", location.getId(),
+                    MaskingUtils.maskText(location.getName()), location.getBrandType());
         } else {
             location.setBudgetPerSqm(request.getBudgetPerSqm());
             locationMapper.updateById(location);
-            log.info("更新已存在的选址方案: id={} name={}", location.getId(), location.getName());
+            log.info("更新已存在的选址方案: id={} name={}", location.getId(),
+                    MaskingUtils.maskText(location.getName()));
         }
         return toDetail(location);
     }
@@ -193,7 +195,7 @@ public class LocationService {
         }
         LocationDetailResponse snapshot = toDetail(location);
         locationMapper.deleteById(id);
-        log.info("逻辑删除选址方案: id={} name={}", id, location.getName());
+        log.info("逻辑删除选址方案: id={} name={}", id, MaskingUtils.maskText(location.getName()));
         return snapshot;
     }
 
