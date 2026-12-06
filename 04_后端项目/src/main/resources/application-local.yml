@@ -27,4 +27,11 @@ aisspro:
 
 logging:
   level:
-    com.xiangmeng.locationsystem: DEBUG
+    # D-007（产品负责人裁决）：local profile 不得低于 INFO。
+    # 原先的 DEBUG 会让 MyBatis 在 mapper 日志器（com.xiangmeng.locationsystem.**.mapper.*）
+    # 下打印完整 SQL 参数（形如 `LocationMapper.insert ==> Parameters: ... 13812345678(String)`），
+    # 明文手机号等敏感值直接绕过审计切片脱敏落进日志。
+    # 本地临时排查可对单个包临时调高，例如：
+    #   com.xiangmeng.locationsystem.location.service: DEBUG
+    # 但**不要**把 com.xiangmeng.locationsystem 或 *.mapper 整体调回 DEBUG。
+    com.xiangmeng.locationsystem: INFO
