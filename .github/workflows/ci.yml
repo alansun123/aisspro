@@ -197,6 +197,16 @@ jobs:
           AISSPRO_AUTO_TRAIN: 1
         run: |
           set -uo pipefail
+          # 前置断言：产物必须**缺失**，否则 conftest 不会现场训练，而「产物已存在 →
+          # test_api 不 skip」会让 skipped==0 自动成立，零跳过门禁即被残留产物掩盖
+          # （镜像内置 AI_ARTIFACT_DIR、复用 runner 工作区、将来新增预训练步骤都会踩到）。
+          # 判据与 aisspro_ai.artifacts.bundle_exists() 对齐：model.joblib 与
+          # metadata.json **同时存在**才算产物齐备；只有空目录或半个产物不会误拦。
+          # 要掩盖必须是显式决定，不能是默认。
+          if [ -e models/artifacts/model.joblib ] && [ -e models/artifacts/metadata.json ]; then
+            echo "::error::models/artifacts 已存在齐备产物（model.joblib + metadata.json）：零跳过门禁将被残留产物掩盖，请清理后再跑"
+            exit 1
+          fi
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt
           # 门禁只读 junitxml 做机器判定，**不解析 pytest 文本输出**
