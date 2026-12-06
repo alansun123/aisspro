@@ -303,8 +303,94 @@ alert 条数 = 20，groups = 5
 
 | 项 | 状态 | 说明 |
 |---|---|---|
-| AI 镜像 `aisspro/ai:0.1.0` | **构建失败（阻塞）** | 构建期训练触发 `train.py` 版本自洽守卫：LightGBM 在容器内胜出（AUC 0.9584 vs 0.9583），与冻结 `xgb-loc-v1` 不符。需 A3 调整择优规则或 Chief 批准改版本号，详见二·四 |
-| 全栈 `docker compose -f docker-compose.full.yml up -d` | **受阻于 AI 镜像** | 依赖服务 8/8 healthy；后端与前端镜像已**单独实跑验证通过**（Flyway 3 个迁移 + `/api` 反代链路，见二·五）。等 AI 镜像就绪后即可一键起 |
+| AI 镜像 `aisspro/ai:0.1.0` | **已解决（R-1）** | A3 按冻结版本钉死生产算法后构建通过：`AI model build ok`、`model_version=xgb-loc-v1`。本机已重建并入栈，见七 |
+| 全栈 `docker compose -f docker-compose.full.yml up -d` | **已验证通过** | 12 服务（3 应用 + `include` 的 9 依赖）全部 healthy；经前端反代登录 + 带 JWT 取列表 200，见七 |
 | K8s 服务端校验 | 待测试环境 | 需可用 API Server；离线 YAML 解析已通过 |
 | 告警通知渠道 | 未接 | Alertmanager 仅占位 receiver，外发通知属「对外发布」，须报 Chief 决策 |
 | `postgres_exporter` / `redis_exporter` | 未部署 | 连接池与 `pg_up` 规则需 exporter 才有数据；下一迭代 |
+
+---
+
+## 七、第二轮验证（2026-12-06 · R-1 解除后全栈闭环 + 前端探针缺陷修复）
+
+### 七·一 AI 镜像（R-1 已解除）
+
+```
+$ docker build -f 08_基础设施/docker/ai.Dockerfile -t aisspro/ai:0.1.0 .
+  模型版本   : xgb-loc-v1
+  AI model build ok
+```
+
+镜像属性：`User=10002:10002`，`HEALTHCHECK=curl -fsS http://localhost:8000/health`（curl 会
+在 A/AAAA 间回退，故 `localhost` 可用；仅 busybox `wget` 存在 IPv6 解析问题，见七·二）。
+
+### 七·二 前端 HEALTHCHECK 恒定失败（本次新发现并修复）
+
+现象：栈内 `aisspro-frontend-1` 长期 `unhealthy`，探针输出
+`wget: can't connect to remote host: Connection refused`，但 nginx 进程正常。
+
+根因（容器内实测）：
+
+```
+$ docker exec aisspro-frontend-1 sh -c 'getent hosts localhost; \
+    wget -q -O /dev/null http://localhost/healthz;  echo "localhost -> $?"; \
+    wget -q -O /dev/null http://127.0.0.1/healthz; echo "127.0.0.1 -> $?"'
+::1               localhost  localhost
+localhost -> 1        # Connection refused
+127.0.0.1 -> 0        # 正常
+```
+
+镜像内 busybox `wget` 把 `localhost` 解析为 `::1`，而 nginx 只监听 IPv4 `0.0.0.0:80`
+—— 官方 entrypoint 的 `10-listen-on-ipv6-by-default.sh` 在 `20-envsubst-on-templates.sh`
+渲染 `default.conf` **之前**运行，拿不到配置文件，因此不会补 `listen [::]:80`。
+后果：`docker compose up --wait` 与 K8s 探针会误判前端不健康。
+
+修复：`HEALTHCHECK` 由 `http://localhost/healthz` 改为 `http://127.0.0.1/healthz`
+（`08_基础设施/docker/frontend.Dockerfile`，已提交）。**未**改 nginx 监听配置，避免在
+无 IPv6 的环境引入 `emerg: bind() failed`。
+
+验证（隔离容器 `fe-hc-verify`，宿主 15190，随后已清理）：
+
+```
+healthy (failures=0)
+healthz=200   root=200   api(no JWT)=401
+```
+
+栈内重建（仅 frontend，`--no-deps`，不动 backend/ai）：
+
+```
+$ docker compose -f docker-compose.full.yml -p aisspro up -d --no-deps frontend
+aisspro-frontend-1  Up (healthy)  0.0.0.0:5173->80/tcp
+```
+
+### 七·三 全栈端到端（12 服务）
+
+```
+$ docker compose -f docker-compose.full.yml -p aisspro ps
+ai-service / backend / frontend / postgis / redis / minio / elasticsearch /
+airflow-webserver / airflow-postgres / prometheus / grafana   → 全部 running (healthy)
+
+$ curl -s -X POST http://localhost:5173/api/v1/auth/login \
+    -H 'Content-Type: application/json' \
+    -d '{"username":"admin","password":"dev_only_change_me"}'      # 经前端反代
+{"code":200,"data":{"token":"...","roles":["USER"]}}
+
+$ curl -s -o /dev/null -w "%{http_code}\n" \
+    -H "Authorization: Bearer $TOKEN" http://localhost:5173/api/v1/locations
+200
+
+$ curl -s http://localhost:8000/health
+{"status":"healthy","model_version":"xgb-loc-v1","model_loaded":true,
+ "training_data_source":"SYNTHETIC"}
+```
+
+`docker-compose.full.yml` 通过顶层 `include: docker-compose.yml` 合并依赖栈，
+「一键起」能力保持不变（3 应用服务 + 9 依赖服务）。
+
+### 七·四 本轮记录的待裁决项（**未改动**，属鉴权/暴露面）
+
+| 项 | 实测证据 | 影响 | 处置 |
+|---|---|---|---|
+| `.env` 的 `JWT_SECRET` 仅 29 字节 | `docker compose config` 解析出 backend `JWT_SECRET` 长度 = **29**；而当前运行实例为 42 字节（栈启动时 `.env` 尚为长值） | 现在 `up`/重建 backend 会拿到 29 字节密钥，HS256 要求 ≥32 → 启动或签发失败 | **未改**，按 Chief 指示属产品负责人决策类；建议 `.env` 与 `.env.example` 对齐为 `dev_only_change_me_jwt_secret_min_32_bytes` |
+| `.env` 的 `AUTH_USERS` 占位哈希含 `$` | `docker compose config` 产生 **5** 条 `variable is not set` 告警 | 该行未被 `docker-compose.full.yml` 引用（其内置 `$$` 转义的演示账号），但告警噪声会掩盖真实插值问题；若将来改用 `${AUTH_USERS}` 会拿到被破坏的值 | **未改**；建议删除该行或用单引号包裹 |
+| 开发栈端口全网可达 | `docker ps` 显示 `0.0.0.0`：6379(Redis 免密，`redis-cli ping` 直接 PONG)、9200、9000-9001、9090、3000、8081、8080、8000、5173 | 同网段可直连无口令 Redis 与全部管理面 | **未改**；建议默认绑 `127.0.0.1`（`HOST_PORT` 侧加 `127.0.0.1:` 前缀）并给 Redis 设口令，属鉴权与暴露面决策 |
