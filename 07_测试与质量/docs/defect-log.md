@@ -13,7 +13,7 @@
 | **D-003** | 待决策 → **已裁决并部分落地** | **部分关闭**（角色型 3002 已落地待验证；资源级归属本期不交付） | 产品负责人 2026-12-05 裁决采用**方案 B**（JWT `roles` 声明 + `@PreAuthorize`，不新增角色表、不改冻结表结构，越权统一抛 `ErrorCode.FORBIDDEN(3002)`）；A2 已实现 `AuthProperties` 角色解析、`JwtService` `roles` 声明、`LocationService.delete` 的 `@PreAuthorize("hasRole('ADMIN')")`、`RestAccessDeniedHandler` → 3002；QA 已补角色型 3002 断言 |
 | **D-004** | 待修 → **前端已修** → **前端侧已实测复核**（2026-12-06） | **待验证**（阻塞点已由「后端未运行」转为「测试账号未配置进 AUTH_USERS」——属环境未就绪，非前端缺陷） | `LoginView.vue` 请求体已由 `email` 改为 `username`；**E2E 实测（2026-12-06，后端 8080 在线）**：`test_login_request_payload_uses_username_field` **通过**（D-004 核心证据，已连续两轮实测通过）；另 2 例因测试账号未配置被守卫判为 **pending**（非失败），待 @Backend 配置 `AUTH_USERS` 后复跑即可端到端关闭 |
 | **D-005** | 待修 → 前端已改 → **已关闭** | **已关闭** | 前端 `DIMENSION_CODES` 实测已为 `traffic → population → rent → competition → visibility`；新增自动回归断言 `contract/test_frontend_contract_alignment.py`（顺序断言，2 用例实测通过），静态比对已升级为**可执行门禁** |
-| **D-006** | **新增登记**（@Frontend 自查发现并已修） | **待验证** | 兼容容器 `.el-dialog__wrapper` 命中 EP 遗留 `position:fixed` 样式创建层叠上下文，把 `.el-overlay` 困在容器内，候选表格单元格（`z-index:1`）反盖模态框 → 「保存」按钮点不到；修复提交 `0403b29`（`position: static` 复位） |
+| **D-006** | 待验证 → **已关闭**（2026-12-06 QA 在团队栈实测通过） | **已关闭** | 兼容容器 `.el-dialog__wrapper` 命中 EP 遗留 `position:fixed` 样式创建层叠上下文，把 `.el-overlay` 困在容器内，候选表格单元格（`z-index:1`）反盖模态框 → 「保存」按钮点不到；修复提交 `0403b29`（`position: static` 复位）。**QA 实测（2026-12-06，团队栈 8080 + dev server 5173）**：`03-plan-compare.cy.ts` **5 passed / 0 failed**，含 `test_savePlan_dialog_appears_with_selected_candidate` 与 `test_savePlan_persists_and_appears_in_plans_page`（保存链路端到端打通）；另窄视口 `04-narrow-viewport.cy.ts` 的弹层可点性断言（B8 / R2，中心点 `elementFromPoint` 命中按钮自身）在 375×812 / 414×896 / 1440×900 三档**全部通过** |
 
 ## 状态图例
 
@@ -34,15 +34,17 @@
 | D-003 | 越权（3002）无归属模型，资源级归属不可实现 | 严重 | **是**（角色型已落地，资源级缺口保留） | Chief 裁决 → @Backend | **部分关闭**（2026-12-05） |
 | D-004 | 登录请求字段名不一致（前端 `email` vs 后端 `username`） | **致命** | **是** | @Frontend + @Backend | **待验证**（前端已修） |
 | D-005 | 前端维度渲染顺序与冻结契约顺序不一致 | 轻微 | 否 | @Frontend | **已关闭**（2026-12-05） |
-| D-006 | 保存方案弹层被候选表格遮挡，「保存」按钮不可点击 | 一般 | 否 | @Frontend | **待验证**（前端已修） |
-| **D-007** | 日志脱敏未生效（MyBatis DEBUG 泄露明文 + 审计参数未落字段值） | **严重** | **是**（数据安全/脱敏/审计类） | @Backend | **待修** |
-| **D-008** | 数字字段接受数字字符串（类型强制宽松），契约严格性待澄清 | 轻微 | 否 | Chief 裁决 → @Backend | **待裁决** |
+| D-006 | 保存方案弹层被候选表格遮挡，「保存」按钮不可点击 | 一般 | 否 | @Frontend | **已关闭**（2026-12-06 实测） |
+| **D-007** | 日志脱敏未生效（MyBatis DEBUG 泄露明文 + 审计参数未落字段值） | **严重** | **是**（数据安全/脱敏/审计类） | @Backend | **明文泄露路径已闭环**（2026-12-06 实测）；**审计 `params=` 空值为已接受的已知限制**（产品负责人裁决）→ 建议 Chief 将状态调为「部分关闭 / 已知限制」，是否关闭由 Chief 与产品负责人定 |
+| **D-008** | 数字字段接受数字字符串（类型强制宽松），契约严格性待澄清 | 轻微 | 否 | Chief 裁决 → @Backend | **待收紧项**（@Backend 正在关闭 Jackson 标量强制转换，尚未落地）；当前行为已作为事实记录，见 D-008 小节 |
 
-> **未关闭缺陷 5 个**：D-007（严重 · 阻断验收 · 脱敏类）、D-003（严重 · 阻断验收 · 资源级缺口）、
-> D-004（致命 · 阻断验收）、D-006（一般）、D-008（轻微 · 待裁决）。
-> **未关闭的阻断验收缺陷 3 个**：D-007、D-003（资源级归属部分）、D-004。
-> 累计关闭 3 个（D-001、D-002、D-005），均由责任方提交修复后**实测回归通过**才置为已关闭；
-> D-003 为**部分关闭** —— 角色型 3002 已落地并补了断言，资源级归属按裁决本期不交付。
+> **未关闭缺陷 3 个**：D-003（严重 · 阻断验收 · 资源级缺口）、D-004（致命 · 阻断验收 · 阻塞点为团队栈测试账号，
+> 现已恢复，待端到端复跑）、D-008（轻微 · 待收紧项）。
+> **D-007** 的明文泄露路径已于 2026-12-06 实测闭环（MyBatis 参数行 0、明文手机号 0 处），
+> 剩余的审计 `params=` 空值属产品负责人裁决**已接受的已知限制**，不再计为待修缺陷，但保留 1 条 `xfail(strict=True)` 作回归防线。
+> **未关闭的阻断验收缺陷 2 个**：D-003（资源级归属部分）、D-004。
+> 累计关闭 4 个（D-001、D-002、D-005、D-006），均由责任方提交修复后**实测回归通过**才置为已关闭；
+> D-003 为**部分关闭** —— 角色型 3002 已在团队栈实测正反对照通过（USER → 403/3002、ADMIN → 200 + 快照），资源级归属按裁决本期不交付。
 
 ---
 
@@ -477,8 +479,14 @@ export const DIMENSION_CODES = ['traffic', 'population', 'rent', 'competition', 
 | 前端自查 | 提交附实测记录第 18 项：保存按钮中心点的顶层元素为按钮本身；保存后 `.el-dialog__wrapper` 存在且 `display:none` |
 | 前端单测 | `pnpm test` → 7 个文件 / 69 个用例全部通过（D-004 / D-005 / D-006 回归已含） |
 
-> **待验证项**：QA 侧需在后端联调后跑一次「打开保存弹层 → 点击保存」的 E2E，
-> 确认保存链路可完成（当前因后端未运行无法端到端验证）。QA 将在 E2E 中补该断言。
+> **QA 验收结论（2026-12-06，团队栈实测）：已关闭。**
+> 环境：团队后端 `aisspro-backend-1`（8080）+ 前端 dev server 5173（Vite 代理 → 8080），账号 `admin`（ADMIN）。
+> `03-plan-compare.cy.ts` → **5 passed / 0 failed**（9 s），其中与本缺陷直接相关的两条：
+> `test_savePlan_dialog_appears_with_selected_candidate`（弹层可见）、
+> `test_savePlan_persists_and_appears_in_plans_page`（点保存 → 落库 → 方案页可见）。
+> 另窄视口 `04-narrow-viewport.cy.ts` 的弹层可点性断言（B8 / R2：弹层宽度 ≤ 视口、
+> 「保存」按钮中心点 `elementFromPoint` 命中按钮自身）在 375×812 / 414×896 / 1440×900 三档**全部通过**。
+> 选择器仍为 `.el-dialog__wrapper`（**未**改成 `.el-overlay`）—— 后者关闭时会被移除，会使 `should('not.be.visible')` 因元素不存在而报错。
 
 ---
 
@@ -490,6 +498,25 @@ export const DIMENSION_CODES = ['traffic', 'population', 'rent', 'competition', 
 | 责任人 | **@Backend**（A2） |
 | 状态 | **待修** |
 | 登记时间 | 2026-12-05（QA 首次把后端跑起来后实测发现） |
+
+### 2026-12-06 复测结论（镜像重建生效后，团队栈实测）
+
+| 检查项 | 实测 | 结论 |
+|---|---|---|
+| MyBatis `==>  Parameters:` 行 | **0**（写入前后各数一次） | ✅ 泄露路径已关闭 |
+| 日志中明文手机号 `13812345678` | **0** 处 | ✅ |
+| 业务 INFO 日志中的手机号 | 已脱敏为 `138****5678`（3 处） | ✅ |
+| AUDIT 行 `params=` | 仍为 `SaveLocationRequest@<hash>`，**无字段值** | ⚠️ 已接受的已知限制 |
+
+- 复测环境：团队栈 `aisspro-backend-1`（8080，镜像 `aisspro/backend:0.1.0`，含 @Backend `c8657e6`）。
+- 复测动作：以 `admin` 登录后 `POST /api/v1/locations`（`name="QA-D007复测 13812345678"`）→ HTTP 200 / code 200，
+  随后对 `docker logs aisspro-backend-1` 计数。
+- **标记处理**：`test_audit_log_masks_sensitive_parameters` 的 `xfail(strict=True)` **已摘除**
+  （摘前实测为 **XPASS(strict) → 报失败**；摘后 **passed**）。
+  `test_audit_log_contains_masked_parameter_values` 按裁决**保持 xfail**，但断言已按语义收紧为
+  **只扫 `AUDIT action=` 行**（原先扫全文会命中业务 INFO 日志里的脱敏值而误判通过），reason 已改写为引用裁决。
+- **状态建议**：明文泄露路径已闭环；剩余审计 `params=` 空值属产品负责人裁决**已接受的已知限制**。
+  是否将 D-007 整体置为关闭，由 Chief 与产品负责人定 —— QA 不单方面宣布关闭。
 
 ### 现象
 
@@ -554,7 +581,26 @@ QA 自建 QA 专用后端实例（容器 `qa-backend`）并灌入合成 FIXTURE 
 |---|---|
 | 严重程度 | 轻微 ｜ 阻断验收：否 |
 | 责任人 | **Chief 裁决** → 如需修复则 @Backend |
-| 状态 | **待裁决** |
+| 状态 | **待收紧项**（@Backend 正在关闭 Jackson 标量强制转换，2026-12-06 19:4x 实测**尚未落地**） |
+
+### 2026-12-06 事实记录（团队栈实测，@Backend 落地前）
+
+| 输入 | 实测结果 |
+|---|---|
+| `radius_m: 500`（整数） | HTTP 200 / code 200 |
+| `radius_m: "500"`（数字字符串） | **HTTP 200 / code 200**（仍被宽松强制） |
+| `longitude: "121.4737"`、`budget_per_sqm: "800"` | **HTTP 200 / code 200** |
+| `longitude: "abc"`（非数字字符串） | HTTP 400 / code **4001**，`details=请求体格式错误或字段类型不匹配` |
+
+> 源码侧检索 `ACCEPT_STRING` / `coercion` / `Coercion` **无命中** → Jackson 标量强制转换的关闭**尚未进入代码**。
+
+### QA 动作口径（Chief 2026-12-06 指示）
+
+- **不得**在 @Backend 落地前擅自收紧 `integration/test_evaluate_invalid_params.py` 的现有宽松断言 ——
+  冻结契约未声明该口径，QA 单方面收紧等于单方面改契约；
+- 本条登记为**待收紧项**：@Backend 落地后由 QA 补「字符串数字被拒绝 → 400/4001」集成断言
+  + 「数值类型正常」的正向对照；
+- 落地前现有用例 `test_numeric_string_parameters_are_parsed_without_error` 保持原状（只断言不 5xx 且与整数形态一致）。
 
 ### 实测
 

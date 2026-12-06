@@ -121,24 +121,16 @@ def test_audit_log_is_written_for_sensitive_operation(backend_client, auth_heade
 
 
 @pytest.mark.skipif(not LOG_FILE, reason="待环境就绪后执行：未设置 AISS_BACKEND_LOG_FILE")
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "缺陷 D-007（**日志脱敏未生效**，已登记）：实测日志文件出现**未脱敏的完整手机号**，"
-        "来自 MyBatis DEBUG 级 SQL 参数日志（local profile 的 "
-        "`com.xiangmeng.locationsystem: DEBUG`）—— "
-        "`LocationMapper.insert ==> Parameters: QA-审计脱敏用例 13812345678(String), ...`。"
-        "该路径绕过了审计切片的脱敏。生产 profile 为 INFO 不受影响，"
-        "但联调 / 测试环境的日志仍含明文个人信息，与合同脱敏条款冲突。"
-        "修复后本用例转为 XPASS 并需移除标记。"
-    ),
-)
 def test_audit_log_masks_sensitive_parameters(backend_client, auth_headers) -> None:
-    """断言：审计日志中不出现未脱敏的完整手机号。
+    """断言：日志中不出现未脱敏的完整手机号。
 
-    Args:
-        backend_client: 后端客户端。
-        auth_headers: 鉴权头。
+    扫描范围是**整份后端日志**（不限于 AUDIT 行）—— D-007 最初就是从
+    MyBatis 的 SQL 参数日志（非 AUDIT 行）泄露的，只看审计行会漏掉同类回归。
+
+    状态：**2026-12-06 实测通过，原 ``xfail(strict=True)`` 标记已摘除**。
+    依据 @Backend ``c8657e6``（local profile 日志级别 DEBUG → INFO）+ 镜像重建生效：
+    实测 ``==>  Parameters:`` 行 **0** 条、明文手机号 **0** 处、业务 INFO 日志中的
+    手机号已脱敏为 ``138****5678``。
     """
     log_path = Path(LOG_FILE)
     if not log_path.exists():
@@ -163,18 +155,24 @@ def test_audit_log_masks_sensitive_parameters(backend_client, auth_headers) -> N
 @pytest.mark.xfail(
     strict=True,
     reason=(
-        "缺陷 D-007（**审计参数未落字段值**，已登记）：实测 AUDIT 行记录的是 DTO 的 "
-        "`Object.toString()`（`params=...SaveLocationRequest@60030a70`）—— "
-        "`SaveLocationRequest` / `EvaluateLocationRequest` 未实现 `toString()`，"
-        "故 `MaskingUtils.maskText` 对一个哈希串做掩码，**脱敏意图未落地**："
-        "日志里既没有明文参数、也没有脱敏后的参数值。"
-        "需二选一：①给 DTO 实现 `toString()` 让掩码真正作用于字段值；"
-        "②明确「审计不记录参数值」并移除误导性的掩码调用。"
-        "修复后本用例转为 XPASS 并需移除标记。"
+        "**已接受的已知限制**（不是待决策项）：产品负责人 2026-12-06 裁决 D-007 "
+        "「仅修 local profile 日志级别（DEBUG → INFO），不改 DTO `toString()`、不补审计 `params=`」。"
+        "因此 AUDIT 行的 `params=` 仍记录 DTO 的 `Object.toString()`"
+        "（实测 `params=com.xiangmeng.locationsystem.location.dto.SaveLocationRequest@79e04625`），"
+        "**审计参数不落字段值**——既无明文参数、也无脱敏值，审计参数不可追溯。"
+        "该状态按裁决**予以接受并保留**，本用例作为回归防线持续锁定："
+        "一旦将来给 DTO 补上 `toString()`（或改为显式记录脱敏值），本用例会转为 XPASS(strict) "
+        "并报失败，届时**必须**同时移除本标记。"
+        "注：明文泄露路径已由 `test_audit_log_masks_sensitive_parameters` 单独锁定并已实测通过。"
     ),
 )
 def test_audit_log_contains_masked_parameter_values(backend_client, auth_headers) -> None:
-    """断言：审计日志中出现**脱敏后**的参数值（可追溯但不可还原）。
+    """断言：**审计行**中出现脱敏后的参数值（可追溯但不可还原）。
+
+    扫描范围限定为 ``AUDIT action=`` 行 —— 这是本用例的语义边界。
+    （业务 INFO 日志中的 `name=` 已脱敏为 `138****5678`，但那不是审计记录，
+    不应被当作「审计参数可追溯」的证据；2026-12-06 首跑时本用例因扫全文而误判通过，
+    已按语义收紧。）
 
     Args:
         backend_client: 后端客户端。
@@ -196,4 +194,8 @@ def test_audit_log_contains_masked_parameter_values(backend_client, auth_headers
         headers=auth_headers,
     )
     content = log_path.read_text(encoding="utf-8", errors="ignore")
-    assert "138****5678" in content, "审计日志中未找到脱敏后的手机号片段"
+    audit_lines = [line for line in content.splitlines() if "AUDIT action=" in line]
+    assert audit_lines, "未捕获到任何 AUDIT 行，无法判定审计参数是否落值"
+    assert any("138****5678" in line for line in audit_lines), (
+        "审计行中未找到脱敏后的手机号片段（AUDIT 的 params= 未落字段值）"
+    )

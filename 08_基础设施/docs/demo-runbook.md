@@ -22,7 +22,7 @@
 # 在 06_数据工程/ 下执行；用一次性容器加入 compose 网络，直接连 postgis 服务名
 cd 06_数据工程
 docker run --rm --network aisspro-net -v "$PWD":/w -w /w \
-  -e DATABASE_URL="postgresql://aisspro:dev_only_change_me:5432/aisspro" \
+  -e DATABASE_URL="postgresql://aisspro:${POSTGRES_PASSWORD}@postgis:5432/aisspro" \
   -e REDIS_URL="redis://redis:6379" \
   python:3.12-slim sh -c "pip install -q -r requirements.txt && python scripts/load_to_postgis.py"
 ```
@@ -59,12 +59,14 @@ docker compose -f docker-compose.full.yml ps
 
 > **`JWT_SECRET` 必须 ≥ 32 字节**（HS256 最小密钥长度），否则后端启动即失败：
 > `java.lang.IllegalStateException: JWT 密钥长度不足 32 字节`。
-> 模板 `.env.example` 已给出 40 字节占位值，**若你的 `.env` 是旧版本请重新 `cp`**，
-> 或手工改成 `dev_only_change_me_jwt_secret_min_32_bytes`。
+> compose 与 `.env.example` 已**不再内置任何默认值**（D-010 整改）：必须自行生成后写入 `.env`，
+> 生成方式 `openssl rand -hex 32`。留空则后端启动即失败。
 >
-> **`AUTH_USERS` 的 bcrypt 哈希含 `$`，在 `.env` 中必须单引号包裹**，
+> **`AUTH_USERS` 的 bcrypt 哈希含 `$`，在 `.env` 中必须把每个 `$` 写成 `$$`**，
 > 否则 compose 会把它当变量插值（报 `variable is not set`），后端登录恒 401。
-> 模板默认不写该变量，走 compose 内置的演示账号。
+> 已实测：`$$` 转义后容器内拿到的哈希长度与字符完全正确。
+> compose 已**不再内置任何演示账号**，本变量必须自行写入 `.env`；
+> 留空时后端回落到 `application-local.yml` 的源码默认值。
 
 ## 三、验收自检
 
@@ -98,8 +100,9 @@ http://localhost:5173
 ### 步骤 2｜登录
 
 ```
-用户名：admin
-口令：  dev_only_change_me
+用户名与口令由 `.env` 的 `AUTH_USERS` 决定（BCrypt 哈希）。
+本地演示账号与角色见 `04_后端项目/README.md` 的演示账号表；
+明文口令不写入本仓库任何文件。
 ```
 
 > 弱开发口令，仅用于本地演示。口令在后端以 **BCrypt 哈希**存储
@@ -173,7 +176,7 @@ http://localhost:5173
 ### 步骤 7｜监控视图（可选）
 
 ```
-http://localhost:3000     # Grafana，默认 admin / dev_only_change_me
+http://localhost:3000     # Grafana，账号见 .env 的 GRAFANA_ADMIN_USER / GRAFANA_ADMIN_PASSWORD
 http://localhost:9090     # Prometheus
 ```
 
@@ -195,9 +198,9 @@ docker compose -f docker-compose.full.yml logs -f backend | head -30
 
 | 现象 | 原因 | 处理 |
 |---|---|---|
-| `docker compose up` 报端口占用 | 本机 A1/A3 的 dev server 占 8000 / 5173 | 改 `.env` 的 `AI_SERVICE_HOST_PORT` / `FRONTEND_HOST_PORT` |
-| 后端启动报「JWT 密钥长度不足 32 字节」 | `.env` 是旧版本，JWT_SECRET 只有 29 字节 | 重新 `cp .env.example .env`，或改成 `dev_only_change_me_jwt_secret_min_32_bytes` |
-| compose 告警 `variable is not set` | `.env` 里 `AUTH_USERS` 的 bcrypt 哈希没加单引号 | 删掉该行用内置演示账号，或改成 `AUTH_USERS='admin:$2y$10$...'` |
+| `docker compose up` 报端口占用 | 本机 A1/A3 的 dev server 占 8000 / 5173 | 改 `.env` 的 `AI_SERVICE_HOST_PORT` / `FRONTEND_HOST_PORT`；前端容器对外固定 `127.0.0.1:15173`，与宿主 vite dev 的 5173 不冲突 |
+| 后端启动报「JWT 密钥长度不足 32 字节」 | `.env` 未设置 `JWT_SECRET`（compose 已无默认值） | `openssl rand -hex 32` 生成后写入 `.env` |
+| compose 告警 `variable is not set` | `.env` 里 `AUTH_USERS` 的 bcrypt 哈希含未转义的 `$` | 把每个 `$` 写成 `$$` |
 | 评估接口返回 `2002 半径内未找到候选点位` | 合成数据未装载，`pois` 表为空 | 按「二」装载数据；或把半径调大、中心点改到数据密集区 |
 | AI 服务 `/health` 返回 `degraded`| | 模型产物未生成 | 镜像构建时已训练；若手工构建请确认 `models/artifacts/model.joblib` 存在 |
 | 后端启动报连不上数据库 | PostGIS 未就绪 | `docker compose ps` 确认 `postgis` 为 healthy（Flyway 会自动重试） |

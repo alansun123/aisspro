@@ -300,7 +300,7 @@
         "security/test_data_masking.py::test_poi_service_masks_address_before_returning",
         "security/test_data_masking.py::test_no_plaintext_credential_in_production_code"
       ],
-      "note": "静态断言已实测通过；运行时脱敏断言 2026-12-05 已实测执行 —— **暴露缺陷 D-007**（MyBatis DEBUG 日志泄露未脱敏手机号 + 审计参数未落字段值），相关运行时断言当前为 xfail(strict)"
+      "note": "本交付物 `security/test_data_masking.py` **不含任何 xfail 标记**（共 8 条：6 条静态断言 + 2 条 POI 查询运行时脱敏断言），全部正常计入 passed。2026-12-05 实测执行时暴露的缺陷 D-007 的运行时断言**不在本文件**，而在 `security/test_audit_log.py`（评审 R15 的交付物）。D-007 现状（2026-12-06 实测）：MyBatis `==>  Parameters:` 行 0 条、日志中明文手机号 0 处、业务 INFO 日志中的手机号已脱敏为 `138****5678` → 明文泄露路径已闭环、对应 xfail 已摘除；审计行 `params=` 仍不落字段值，属产品负责人裁决**已接受的已知限制**，对应 1 条 `xfail(strict=True)` 保留为回归防线"
     },
     {
       "id": "R14",

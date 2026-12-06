@@ -52,6 +52,8 @@ COPY 05_AI模型项目/scripts ./scripts
 COPY 05_AI模型项目/models ./models
 COPY 05_AI模型项目/reports ./reports
 COPY 05_AI模型项目/pyproject.toml ./pyproject.toml
+# 单测随镜像分发：CI 与本地可直接在镜像内跑 `pytest tests`（PYTHONPATH=/app/src）
+COPY 05_AI模型项目/tests ./tests
 
 ENV PYTHONPATH=/app/src \
     AI_ARTIFACT_DIR=/app/models/artifacts
