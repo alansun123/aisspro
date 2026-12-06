@@ -1,0 +1,76 @@
+{
+  "login-375x812": {
+    "innerWidth": 375,
+    "scrollWidth": 375,
+    "clientWidth": 375,
+    "horizontalOverflow": 0
+  },
+  "evaluate-375x812": {
+    "innerWidth": 375,
+    "scrollWidth": 360,
+    "clientWidth": 360,
+    "horizontalOverflow": 0
+  },
+  "radar-box-375x812": {
+    "width": 280
+  },
+  "contribution-box-375x812": {
+    "width": 280
+  },
+  "dialog-375x812": {
+    "width": 345,
+    "left": 15,
+    "right": 360,
+    "viewportWidth": 375,
+    "overflowRight": -15,
+    "page": {
+      "innerWidth": 375,
+      "scrollWidth": 375,
+      "clientWidth": 375,
+      "horizontalOverflow": 0
+    }
+  },
+  "plans-375x812": {
+    "innerWidth": 375,
+    "scrollWidth": 360,
+    "clientWidth": 360,
+    "horizontalOverflow": 0
+  },
+  "login-414x896": {
+    "innerWidth": 414,
+    "scrollWidth": 414,
+    "clientWidth": 414,
+    "horizontalOverflow": 0
+  },
+  "evaluate-414x896": {
+    "innerWidth": 414,
+    "scrollWidth": 399,
+    "clientWidth": 399,
+    "horizontalOverflow": 0
+  },
+  "radar-box-414x896": {
+    "width": 319
+  },
+  "contribution-box-414x896": {
+    "width": 319
+  },
+  "dialog-414x896": {
+    "width": 381,
+    "left": 17,
+    "right": 397,
+    "viewportWidth": 414,
+    "overflowRight": -17,
+    "page": {
+      "innerWidth": 414,
+      "scrollWidth": 414,
+      "clientWidth": 414,
+      "horizontalOverflow": 0
+    }
+  },
+  "plans-414x896": {
+    "innerWidth": 414,
+    "scrollWidth": 399,
+    "clientWidth": 399,
+    "horizontalOverflow": 0
+  }
+}

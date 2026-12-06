@@ -1,5 +1,12 @@
 <template>
-  <div ref="chartRef" class="echart" :style="{ height }"></div>
+  <!--
+    外层滚动容器（评审 #4：窄视口）：容器过窄时不再继续压缩图表，
+    由 `.echart` 的 min-width 兜住可读下限，超出部分改为容器内横向滚动，
+    避免把页面本身撑出横向溢出。
+  -->
+  <div class="echart-scroll">
+    <div ref="chartRef" class="echart" :style="{ height }"></div>
+  </div>
 </template>
 
 <script setup lang="ts">
@@ -48,7 +55,14 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+.echart-scroll {
+  width: 100%;
+  overflow-x: auto;
+}
+
 .echart {
   width: 100%;
+  /* 图表可读下限：窄于该宽度时改为容器内横向滚动，而不是继续压缩 */
+  min-width: 240px;
 }
 </style>

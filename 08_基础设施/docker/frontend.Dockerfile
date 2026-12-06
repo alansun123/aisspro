@@ -42,7 +42,9 @@ COPY 03_前端项目/ ./
 
 # 构建期变量：Vite 会把 VITE_* 内联进产物。
 # Mapbox Token 走构建参数传入，默认留空（无 Token 时地图组件降级，不影响构建）。
-ARG VITE_API_BASE_URL=/api/v1
+# VITE_API_BASE_URL 必须留空：前端调用点（src/utils/request.ts 的 LOGIN_PATH、
+# src/api/location.ts 的 API_PREFIX）已自带 /api/v1，此处再注入会拼出 /api/v1/api/v1/...（D-009）。
+ARG VITE_API_BASE_URL=
 ARG VITE_MAPBOX_TOKEN=
 ARG VITE_AMAP_KEY=
 ARG VITE_DEMO_AUTH=false

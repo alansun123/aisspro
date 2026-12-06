@@ -58,39 +58,25 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onBeforeUnmount, ref } from 'vue'
+import { ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ArrowDown, Menu } from '@element-plus/icons-vue'
 import { useAuthStore } from '@/stores/auth'
+import { useIsMobileViewport } from '@/utils/breakpoints'
 
 const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
 
 const menuVisible = ref(false)
-const viewportWidth = ref(typeof window !== 'undefined' ? window.innerWidth : 1280)
-
-/** 移动端断点（评审问题 4：≥768px 桌面/平板，<768px 移动端） */
-const MOBILE_BREAKPOINT = 768
-const isMobile = computed(() => viewportWidth.value < MOBILE_BREAKPOINT)
+/** 移动端断点判定统一取自 `@/utils/breakpoints`（与 CSS 媒体查询同口径） */
+const isMobile = useIsMobileViewport()
 
 const menuItems = [
   { path: '/', label: '首页' },
   { path: '/location/evaluate', label: '选址评估' },
   { path: '/location/plans', label: '方案与对比' },
 ]
-
-function onResize(): void {
-  viewportWidth.value = window.innerWidth
-}
-
-onMounted(() => {
-  window.addEventListener('resize', onResize)
-})
-
-onBeforeUnmount(() => {
-  window.removeEventListener('resize', onResize)
-})
 
 function goLogin(): void {
   void router.push({ name: 'login' })

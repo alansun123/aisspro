@@ -14,6 +14,8 @@ import type { EChartsOption } from 'echarts'
 import EChart from '@/components/common/EChart.vue'
 import { DIMENSION_CODES, DIMENSION_LABELS, type ILocation } from '@/types/location'
 import { scoreColor } from '@/utils/geo'
+import { useIsMobileViewport } from '@/utils/breakpoints'
+import { wrapAxisLabel } from '@/utils/chart-labels'
 
 interface Props {
   candidate: ILocation | null
@@ -24,9 +26,15 @@ const props = withDefaults(defineProps<Props>(), {
   height: '320px',
 })
 
+/** 窄视口（评审 #4）：缩小雷达半径并折行轴名，避免轴名被容器边缘裁掉 */
+const isMobile = useIsMobileViewport()
+
 const option = computed<EChartsOption>(() => {
   const { candidate } = props
-  const indicator = DIMENSION_CODES.map((code) => ({ name: DIMENSION_LABELS[code], max: 100 }))
+  const indicator = DIMENSION_CODES.map((code) => ({
+    name: isMobile.value ? wrapAxisLabel(DIMENSION_LABELS[code], 5) : DIMENSION_LABELS[code],
+    max: 100,
+  }))
   if (!candidate) {
     return { tooltip: {}, radar: { indicator }, series: [] }
   }
@@ -40,7 +48,8 @@ const option = computed<EChartsOption>(() => {
     legend: { data: [candidate.name], bottom: 0 },
     radar: {
       indicator,
-      radius: '65%',
+      radius: isMobile.value ? '55%' : '65%',
+      ...(isMobile.value ? { axisName: { fontSize: 10, lineHeight: 12 } } : {}),
       splitArea: { areaStyle: { color: ['#fafcff', '#f2f7ff'] } },
     },
     series: [

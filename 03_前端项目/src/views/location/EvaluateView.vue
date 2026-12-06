@@ -96,9 +96,12 @@
       配套 CSS 见文件末尾 `.el-dialog__wrapper` 规则：EP 遗留样式会让该容器创建层叠上下文，
       把 `.el-overlay`（z-index 2006）困在容器内，导致候选表格单元格（z-index 1）反盖模态框、
       「保存」按钮点不到 —— 必须复位为 `position: static`。
+
+      宽度用 `min(460px, 92vw)`（评审 #4）：固定 460px 在 375 / 414 窄视口下横向溢出
+      （实测 375 右溢出 85px、414 右溢出 46px），底部「保存」按钮被挤出屏幕点不到。
     -->
     <div v-show="saveDialogVisible" class="el-dialog__wrapper">
-      <el-dialog v-model="saveDialogVisible" title="保存选址方案（US-025）" width="460px">
+      <el-dialog v-model="saveDialogVisible" title="保存选址方案（US-025）" width="min(460px, 92vw)">
         <el-form label-width="90px">
           <el-form-item label="方案名称" required>
             <el-input v-model="saveForm.name" maxlength="60" show-word-limit placeholder="请输入方案名称" />
