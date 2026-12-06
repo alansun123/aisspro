@@ -335,3 +335,38 @@ cd 07_测试与质量/ab
 |---|---|
 | `reports/ab/ab_report.json` | 全部指标、统计量、双结论与协议参数（含 harness 缺陷说明与并列/修正版双基线） |
 | `reports/ab/ab_report.md` | 可读摘要（含分维度并列表、Top-K 表、交叉分位、双结论分列） |
+
+### 9.1 两个易踩的坑（复现前必读）
+
+**坑 1 · 产物目录只认环境变量 `AI_ARTIFACT_DIR`，A/B 侧没有任何命令行参数。**
+
+`ab/run_ab_test.py` **不提供产物目录参数** —— 它调用 `bundle_exists()` / `load_bundle()` 且不传目录，
+最终落到 `aisspro_ai.config.ARTIFACT_DIR`（`config.py:50`），即 `_env_path("AI_ARTIFACT_DIR", DEFAULT_ARTIFACT_DIR)`。
+**能改变「A/B 读哪份产物」的只有环境变量 `AI_ARTIFACT_DIR`。**
+
+而 `models/train.py --output-dir` 的默认值是**硬编码**的 `DEFAULT_ARTIFACT_DIR`
+（`<05_AI模型项目>/models/artifacts`），**它不读 `AI_ARTIFACT_DIR`**。
+
+> **后果**：只设 `AI_ARTIFACT_DIR` 而不显式传 `--output-dir` 时，训练写到的目录与 A/B 读的目录
+> **可能不是同一个**（是否相同取决于 `PROJECT_DIR` 是否恰好等于 env 值）
+> → A/B 会读到**上一轮的旧产物**，或直接报「未找到模型产物」。
+> 数字仍能出结果，**极易被误判为「已重训」**。
+> 第九节复现命令里两者都指向 `/tmp/ai/models/artifacts`，
+> **是因为显式写了 `--output-dir`，不是因为环境变量生效** —— 换目录时两处都要改。
+>
+> 复核办法：看 `reports/ab/ab_report.json` 的 `environment.artifact_dir`（本次读取的产物目录），
+> 与 `environment.artifact_source`（产物来源声明）是否与预期一致。
+
+**坑 2 · `--report-asset-dir` 的默认值已改（提交 `4f4a1a8`），默认不再写仓库基准图。**
+
+| | 默认值 | 后果 |
+|---|---|---|
+| 改前 | `REPORT_ASSET_DIR` = `05_AI模型项目/reports/assets` | 该目录下的 `confusion_matrix.png` **已入库**，是按 Linux 口径生成的基准图；本机裸跑一次训练就会把它覆盖成 macOS 口径 → **污染仓库基准图** |
+| 改后 | `DEFAULT_ARTIFACT_DIR` = `models/artifacts`（整目录已 gitignore） | 默认写到产物目录，**不再动仓库**；仅在需要刷新已提交的 Linux 基准图时显式传 `reports/assets` |
+
+> 容器复现命令里的 `--report-asset-dir /tmp/ai/reports/assets` 是**刻意显式**的：
+> 容器内跑完训练会重新生成混淆矩阵图，需要落到与仓库基准图同一路径才可比。
+> **去掉这个参数不会报错，但基准图就不会被刷新**（写到产物目录去了）。
+
+**守则**：复现时把「产物目录」当成**两个必须对齐的参数**看 —— `--output-dir`（写）与 `AI_ARTIFACT_DIR`（读）；
+两者对齐、且 `environment.artifact_dir` 与预期一致之后，再看指标数字。

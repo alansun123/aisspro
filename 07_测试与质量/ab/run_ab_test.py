@@ -69,6 +69,7 @@ if str(AI_SRC_DIR) not in sys.path:
     sys.path.insert(0, str(AI_SRC_DIR))
 
 from aisspro_ai.artifacts import bundle_exists, load_bundle  # noqa: E402
+from aisspro_ai.config import ARTIFACT_DIR  # noqa: E402
 from aisspro_ai.features import DIMENSION_CODES, FEATURE_COLUMNS  # noqa: E402
 from aisspro_ai.synthetic_data import (  # noqa: E402
     build_training_frame,
@@ -534,6 +535,10 @@ def _environment_info() -> Dict[str, Any]:
         "os": platform.system(),
         "libc": libc_text,
         "packages": packages,
+        # **本次读取的产物目录** —— 由 AI_ARTIFACT_DIR 决定（aisspro_ai.config.ARTIFACT_DIR）。
+        # 与 models/train.py 的 --output-dir 是**两个不同的参数**：后者默认值不跟随本环境变量，
+        # 复现时必须让两者指向同一目录，否则会读到上一轮旧产物（见 docs/accuracy-ab-plan.md 9.1）。
+        "artifact_dir": str(ARTIFACT_DIR),
         "artifact_source": (
             "容器内现场重训（models/train.py --output-dir），**非** :8000 运行实例的产物"
         ),
@@ -836,6 +841,8 @@ def main() -> int:
         f" / lightgbm {report['environment']['packages']['lightgbm']}"
         f" —— **权威口径为 Linux 容器**（macOS 与 Linux 的 XGBoost 指标有小幅差异）",
         f"> 产物来源：{report['environment']['artifact_source']}",
+        f"> 产物目录：`{report['environment']['artifact_dir']}`"
+        f"（读哪份产物由 AI_ARTIFACT_DIR 决定，与 train.py --output-dir 是两个参数，须对齐）",
         "",
         "## 综合分误差（对真值加权综合分）",
         "",
