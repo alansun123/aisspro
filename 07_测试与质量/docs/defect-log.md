@@ -36,7 +36,7 @@
 | D-005 | 前端维度渲染顺序与冻结契约顺序不一致 | 轻微 | 否 | @Frontend | **已关闭**（2026-12-05） |
 | D-006 | 保存方案弹层被候选表格遮挡，「保存」按钮不可点击 | 一般 | 否 | @Frontend | **已关闭**（2026-12-06 实测） |
 | **D-007** | 日志脱敏未生效（MyBatis DEBUG 泄露明文 + 审计参数未落字段值） | **严重** | **是**（数据安全/脱敏/审计类） | @Backend | **明文泄露路径已闭环**（2026-12-06 实测）；**审计 `params=` 空值为已接受的已知限制**（产品负责人裁决）→ 建议 Chief 将状态调为「部分关闭 / 已知限制」，是否关闭由 Chief 与产品负责人定 |
-| **D-008** | 数字字段接受数字字符串（类型强制宽松），契约严格性待澄清 | 轻微 | 否 | Chief 裁决 → @Backend | **待收紧项**（@Backend 正在关闭 Jackson 标量强制转换，尚未落地）；当前行为已作为事实记录，见 D-008 小节 |
+| **D-008** | 数字字段接受数字字符串（类型强制宽松），契约严格性待澄清 | 轻微 | 否 | Chief 裁决 → @Backend | **待收紧项 —— 代码已提交（`1f04003`）、运行栈未部署**（20:1x 实测仍 200）；部署后由 QA 收紧断言并复测，见 D-008 小节 |
 
 > **未关闭缺陷 3 个**：D-003（严重 · 阻断验收 · 资源级缺口）、D-004（致命 · 阻断验收 · 阻塞点为团队栈测试账号，
 > 现已恢复，待端到端复跑）、D-008（轻微 · 待收紧项）。
@@ -568,10 +568,12 @@ QA 自建 QA 专用后端实例（容器 `qa-backend`）并灌入合成 FIXTURE 
 
 | 用例 | 断言 | 当前状态 |
 |---|---|---|
-| `security/test_audit_log.py::test_audit_log_masks_sensitive_parameters` | 日志中**不得**出现未脱敏完整手机号 | `xfail(strict=True)`（D-007） |
-| `security/test_audit_log.py::test_audit_log_contains_masked_parameter_values` | 日志中应出现**脱敏后**的字段值 | `xfail(strict=True)`（D-007） |
+| `security/test_audit_log.py::test_audit_log_masks_sensitive_parameters` | 日志中**不得**出现未脱敏完整手机号 | **标记已摘除 · 实测通过**（2026-12-06，团队栈 8080：`==>  Parameters:` 行 0、明文手机号 0 处） |
+| `security/test_audit_log.py::test_audit_log_contains_masked_parameter_values` | **审计行**中应出现**脱敏后**的字段值 | `xfail(strict=True)` —— 属**已接受的已知限制**（产品负责人裁决：不改 DTO `toString()`、不补审计 `params=`）；断言已收紧为**只扫 `AUDIT action=` 行**（原先扫全文会命中业务 INFO 日志的脱敏值而误判通过） |
 
-> 两个用例都标了 `strict=True`：修复后会转为 XPASS(strict) 并报失败，**必须**同时移除标记。
+> `test_audit_log_contains_masked_parameter_values` 标了 `strict=True`：将来若给 DTO 补 `toString()`（或改为显式记录脱敏值），
+> 用例会转为 XPASS(strict) 并报失败，届时**必须**同时移除标记。
+> `test_audit_log_masks_sensitive_parameters` 的标记已按实测结果摘除，**不再需要**同步处理。
 
 ---
 
@@ -581,7 +583,7 @@ QA 自建 QA 专用后端实例（容器 `qa-backend`）并灌入合成 FIXTURE 
 |---|---|
 | 严重程度 | 轻微 ｜ 阻断验收：否 |
 | 责任人 | **Chief 裁决** → 如需修复则 @Backend |
-| 状态 | **待收紧项**（@Backend 正在关闭 Jackson 标量强制转换，2026-12-06 19:4x 实测**尚未落地**） |
+| 状态 | **待收紧项 —— 代码已提交、运行栈未部署**：@Backend `1f04003`「D-008 关闭请求体标量强制转换，类型不匹配统一 400/4001」已进入仓库，但团队栈运行镜像 `aisspro/backend:0.1.0` 早于该提交，**2026-12-06 20:1x 实测仍为 HTTP 200**。等镜像重建部署后由 QA 收紧断言并复测 |
 
 ### 2026-12-06 事实记录（团队栈实测，@Backend 落地前）
 
@@ -593,6 +595,22 @@ QA 自建 QA 专用后端实例（容器 `qa-backend`）并灌入合成 FIXTURE 
 | `longitude: "abc"`（非数字字符串） | HTTP 400 / code **4001**，`details=请求体格式错误或字段类型不匹配` |
 
 > 源码侧检索 `ACCEPT_STRING` / `coercion` / `Coercion` **无命中** → Jackson 标量强制转换的关闭**尚未进入代码**。
+
+### 2026-12-06 20:1x 状态更新（代码已提交 · 运行栈未部署）
+
+| 项 | 事实 |
+|---|---|
+| @Backend 提交 | `1f04003`「fix(backend): D-008 关闭请求体标量强制转换，类型不匹配统一 400/4001」，含 `JacksonCoercionConfig.java` 与两个配套测试 |
+| 团队栈运行镜像 | `aisspro/backend:0.1.0`（构建于该提交**之前**），容器 `aisspro-backend-1` 未重建 |
+| 部署后实测（20:1x，团队栈 8080，账号 `admin`） | `radius_m:"500"` → **HTTP 200 / code 200**（**仍宽松**）；`longitude:"121.4737"`、`budget_per_sqm:"800"` → 200；`longitude:"abc"` → **400 / 4001** |
+| QA 结论 | **代码侧已落地，运行侧未生效** —— 契约行为尚未改变，**本轮不收紧断言** |
+
+> **QA 后续动作（等 @DevOps 重建并部署镜像后执行）**：
+> ① 复测 `radius_m:"500"` / `longitude:"121.4737"` / `budget_per_sqm:"800"` 期望 **400 / 4001**；
+> ② 复测整数形态仍 **200**（正向对照，防误伤）；
+> ③ 通过后收紧 `integration/test_evaluate_invalid_params.py::test_numeric_string_parameters_are_parsed_without_error`
+> （改为断言 4xxx + 正向对照），并同步本台账状态。
+> **在部署生效前收紧断言会让整套件对当前运行栈报失败**，故本轮保持原状。
 
 ### QA 动作口径（Chief 2026-12-06 指示）
 
