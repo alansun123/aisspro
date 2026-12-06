@@ -1,0 +1,400 @@
+#!/usr/bin/env python3
+"""生成 Sprint 1 燃尽图（SVG，无第三方依赖）。
+
+口径：验收阻塞项（产品负责人 2026-12-06 裁决 —— 故事点基线暂不可用，
+`01_合同与需求/05_产品Backlog.docx` 缺失）。Backlog 恢复后应追加故事点口径列，
+**不覆盖**本口径历史。
+
+数据来源：00_项目管理/05_燃尽图.md「三、逐日记录」+ Chief 实测复核。
+**不得手工改本脚本产出的数值** —— 数值只应来自仓库文件与实际运行结果。
+
+用法：
+    python3 00_项目管理/scripts/gen_burndown.py
+产出：
+    00_项目管理/05_燃尽图.svg          主图（阻塞项合计，单位「个」）
+    00_项目管理/05_燃尽图_分序列.svg   四条序列小图（各自独立 Y 轴）
+
+脚本自带几何自检：所有图元坐标与文字估算宽度必须落在 viewBox 内，否则报错退出，
+避免「文件生成了但右侧被裁掉 / 标签被遮住」这类静默缺陷。
+"""
+from __future__ import annotations
+
+import datetime as dt
+import math
+import re
+import sys
+from pathlib import Path
+
+OUT_DIR = Path(__file__).resolve().parents[1]
+
+# ---------------------------------------------------------------- 口径与数据
+SPRINT_START = dt.date(2026, 12, 5)
+SPRINT_END = dt.date(2026, 12, 12)
+TODAY = dt.date(2026, 12, 6)
+
+SERIES = {
+    "A": {
+        "name": "A 评审未闭环",
+        "unit": "项",
+        "total": 9,
+        "points": [(dt.date(2026, 12, 5), 9), (dt.date(2026, 12, 6), 9)],
+        "note": ["⬜ 未开始 6（#1/#2/#3/#4/#11/#12）", "🔄 待验收 3（#13/#14/#15）"],
+    },
+    "B": {
+        "name": "B 缺陷未关闭",
+        "unit": "个",
+        "total": 3,
+        "points": [(dt.date(2026, 12, 5), 3), (dt.date(2026, 12, 6), 3)],
+        "note": ["表内未关闭 3（D-003/D-004/D-005）", "另有 3 个未登记（D-006~D-008）"],
+    },
+    "C": {
+        "name": "C 跳过用例",
+        "unit": "条",
+        "total": 157,
+        "points": [(dt.date(2026, 12, 5), 157), (dt.date(2026, 12, 6), 4)],
+        "note": [
+            "QA 隔离实例口径：157 → 4（262 passed / 4 skipped / 4 xfailed / 0 failed）",
+            "余 4 条已单独实测通过；团队栈另有 148 条因缺账号，非服务未就绪",
+        ],
+    },
+    "D": {
+        "name": "D 交付通道",
+        "unit": "项",
+        "total": 3,
+        "points": [(dt.date(2026, 12, 5), 3), (dt.date(2026, 12, 6), 0)],
+        "note": ["CI 五项同跑全绿 + PR 已合并", "本地无未推送提交"],
+    },
+}
+
+# 主图口径：把同属「个数」的 A + B + D 合并为「未关闭验收阻塞项」。
+# C（跳过用例，单位「条」，量级高一个数量级）单独成图 —— 混合单位会制造虚假精度。
+COMBINED_KEYS = ("A", "B", "D")
+
+# ---------------------------------------------------------------- 样式
+C_ACTUAL = "#0052CC"
+C_IDEAL = "#97A0AF"
+C_PROJ = "#FF8B00"
+C_TODAY = "#DE350B"
+C_GRID = "#EBECF0"
+C_AXIS = "#42526E"
+C_TEXT = "#172B4D"
+C_MUTED = "#6B778C"
+C_BG = "#FFFFFF"
+FONT = (
+    "-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC',"
+    "'Hiragino Sans GB','Microsoft YaHei',sans-serif"
+)
+
+
+def esc(s: str) -> str:
+    return (
+        str(s)
+        .replace("&", "&amp;")
+        .replace("<", "&lt;")
+        .replace(">", "&gt;")
+        .replace('"', "&quot;")
+    )
+
+
+def days() -> list[dt.date]:
+    n = (SPRINT_END - SPRINT_START).days
+    return [SPRINT_START + dt.timedelta(days=i) for i in range(n + 1)]
+
+
+def nice_max(v: float) -> float:
+    """取一个留有余量、但不浪费纵向空间的整齐 Y 轴上限。"""
+    if v <= 0:
+        return 1
+    raw = v * 1.1
+    mag = 10 ** math.floor(math.log10(raw))
+    for step in (1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10):
+        if raw <= step * mag:
+            return step * mag
+    return 10 * mag
+
+
+def project(points: list[tuple[dt.date, float]], total_days: int) -> list[tuple[int, float]]:
+    """按最近一段实际速率外推；速率 <= 0 时保持水平（如实反映「不会归零」）。"""
+    if len(points) < 2:
+        return []
+    (d0, v0), (d1, v1) = points[-2], points[-1]
+    span = (d1 - d0).days or 1
+    slope = (v0 - v1) / span
+    i1 = (d1 - SPRINT_START).days
+    out = [(i1, v1)]
+    for i in range(i1 + 1, total_days + 1):
+        v = max(0.0, v1 - slope * (i - i1))
+        out.append((i, v))
+        if v <= 0:
+            break
+    return out
+
+
+class Chart:
+    """单张坐标系。PAD_T 预留「今天」标记，PAD_B 预留 X 轴日期标签。"""
+
+    PAD_L, PAD_R, PAD_T, PAD_B = 62, 26, 22, 48
+
+    def __init__(self, x: float, y: float, w: float, h: float, ymax: float):
+        self.x, self.y, self.w, self.h, self.ymax = x, y, w, h, ymax
+        self.left = x + self.PAD_L
+        self.right = x + w - self.PAD_R
+        self.top = y + self.PAD_T
+        self.bottom = y + h - self.PAD_B
+        self._ds = days()
+        self.n = len(self._ds) - 1
+
+    def px(self, i: float) -> float:
+        return self.left + (self.right - self.left) * i / self.n
+
+    def py(self, v: float) -> float:
+        return self.bottom - (self.bottom - self.top) * v / self.ymax
+
+    def frame(self) -> str:
+        p = []
+        steps = 4
+        for k in range(steps + 1):
+            v = self.ymax * k / steps
+            yy = self.py(v)
+            p.append(
+                f'<line x1="{self.left:.1f}" y1="{yy:.1f}" x2="{self.right:.1f}" '
+                f'y2="{yy:.1f}" stroke="{C_GRID}" stroke-width="1"/>'
+            )
+            p.append(
+                f'<text x="{self.left - 8:.1f}" y="{yy + 4:.1f}" text-anchor="end" '
+                f'font-size="11" fill="{C_MUTED}">{v:g}</text>'
+            )
+        for i, d in enumerate(self._ds):
+            xx = self.px(i)
+            p.append(
+                f'<line x1="{xx:.1f}" y1="{self.bottom:.1f}" x2="{xx:.1f}" '
+                f'y2="{self.bottom + 5:.1f}" stroke="{C_AXIS}" stroke-width="1"/>'
+            )
+            p.append(
+                f'<text x="{xx:.1f}" y="{self.bottom + 21:.1f}" text-anchor="middle" '
+                f'font-size="11" fill="{C_MUTED}">{d.strftime("%m-%d")}</text>'
+            )
+        p.append(
+            f'<line x1="{self.left:.1f}" y1="{self.bottom:.1f}" x2="{self.right:.1f}" '
+            f'y2="{self.bottom:.1f}" stroke="{C_AXIS}" stroke-width="1.5"/>'
+        )
+        p.append(
+            f'<line x1="{self.left:.1f}" y1="{self.top:.1f}" x2="{self.left:.1f}" '
+            f'y2="{self.bottom:.1f}" stroke="{C_AXIS}" stroke-width="1.5"/>'
+        )
+        return "\n".join(p)
+
+    def today_marker(self) -> str:
+        i = (TODAY - SPRINT_START).days
+        xx = self.px(i)
+        return (
+            f'<line x1="{xx:.1f}" y1="{self.top:.1f}" x2="{xx:.1f}" y2="{self.bottom:.1f}" '
+            f'stroke="{C_TODAY}" stroke-width="1.5" stroke-dasharray="3 3"/>'
+            f'<text x="{xx:.1f}" y="{self.top - 8:.1f}" text-anchor="middle" font-size="11" '
+            f'font-weight="600" fill="{C_TODAY}">今天</text>'
+        )
+
+    def ideal(self, total: float) -> str:
+        return (
+            f'<line x1="{self.px(0):.1f}" y1="{self.py(total):.1f}" '
+            f'x2="{self.px(self.n):.1f}" y2="{self.py(0):.1f}" '
+            f'stroke="{C_IDEAL}" stroke-width="2" stroke-dasharray="6 5"/>'
+        )
+
+    @staticmethod
+    def polyline(pts, color: str, dash: str = "", width: float = 2.5) -> str:
+        if not pts:
+            return ""
+        d = " ".join(f"{x:.1f},{y:.1f}" for x, y in pts)
+        da = f' stroke-dasharray="{dash}"' if dash else ""
+        return f'<polyline points="{d}" fill="none" stroke="{color}" stroke-width="{width}"{da}/>'
+
+    @staticmethod
+    def dots(pts, color: str, labels=None) -> str:
+        out = []
+        for k, (x, y) in enumerate(pts):
+            out.append(
+                f'<circle cx="{x:.1f}" cy="{y:.1f}" r="4.5" fill="{color}" '
+                f'stroke="#fff" stroke-width="1.5"/>'
+            )
+            if labels and k < len(labels) and labels[k]:
+                out.append(
+                    f'<text x="{x:.1f}" y="{y - 10:.1f}" text-anchor="middle" font-size="12" '
+                    f'font-weight="700" fill="{color}">{esc(labels[k])}</text>'
+                )
+        return "\n".join(out)
+
+
+def legend(x: float, y: float) -> str:
+    items = [
+        (C_IDEAL, "6 5", "理想线（匀速归零）"),
+        (C_ACTUAL, "", "实际剩余量（实测）"),
+        (C_PROJ, "2 4", "按当前速率外推"),
+    ]
+    out, cx = [], x
+    for color, dash, label in items:
+        da = f' stroke-dasharray="{dash}"' if dash else ""
+        out.append(
+            f'<line x1="{cx:.1f}" y1="{y:.1f}" x2="{cx + 26:.1f}" y2="{y:.1f}" '
+            f'stroke="{color}" stroke-width="2.5"{da}/>'
+        )
+        out.append(
+            f'<text x="{cx + 32:.1f}" y="{y + 4:.1f}" font-size="12" fill="{C_TEXT}">{esc(label)}</text>'
+        )
+        cx += 32 + len(label) * 12 + 28
+    return "\n".join(out)
+
+
+def combined_points() -> tuple[float, list[tuple[dt.date, float]]]:
+    total = sum(SERIES[k]["total"] for k in COMBINED_KEYS)
+    per_key = {k: dict(SERIES[k]["points"]) for k in COMBINED_KEYS}
+    pts = [(d, sum(per_key[k].get(d, 0) for k in COMBINED_KEYS)) for d, _ in SERIES["A"]["points"]]
+    return total, pts
+
+
+def render_main() -> str:
+    total, pts = combined_points()
+    W, H = 960, 580
+    c = Chart(0, 124, W, 388, nice_max(total))
+    actual = [(c.px((d - SPRINT_START).days), c.py(v)) for d, v in pts]
+    proj = [(c.px(i), c.py(v)) for i, v in project(pts, c.n)]
+
+    today_v = pts[-1][1]
+    done = total - today_v
+    rate = (pts[0][1] - pts[-1][1]) / max(1, (pts[-1][0] - pts[0][0]).days)
+
+    return f"""<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" font-family="{FONT}">
+<rect width="{W}" height="{H}" fill="{C_BG}"/>
+<text x="24" y="36" font-size="19" font-weight="700" fill="{C_TEXT}">Sprint 1 燃尽图 — 未关闭验收阻塞项</text>
+<text x="24" y="58" font-size="12.5" fill="{C_MUTED}">迭代 2026-12-05 ~ 2026-12-12（8 天）｜口径 = A 评审未闭环 + B 缺陷未关闭 + D 交付通道（单位：个）</text>
+<text x="24" y="78" font-size="12.5" fill="{C_MUTED}">故事点基线暂不可用（Backlog 文档缺失），先用验收阻塞项；判定权归 Chief，只认仓库文件与实际运行结果</text>
+{legend(24, 100)}
+{c.frame()}
+{c.today_marker()}
+{c.ideal(total)}
+{c.polyline(proj, C_PROJ, "2 4", 2)}
+{c.polyline(actual, C_ACTUAL)}
+{c.dots(actual, C_ACTUAL, [f"{v:g}" for _, v in pts])}
+<rect x="24" y="{H - 52}" width="{W - 48}" height="32" rx="4" fill="#F4F5F7"/>
+<text x="38" y="{H - 31}" font-size="12" fill="{C_TEXT}">已消减 {done:g} / {total:g}　·　当前速率 {rate:g} 个/天　·　C 跳过用例（157 条）单位与量级不同，单独成图，不混入本图</text>
+</svg>"""
+
+
+def render_series() -> str:
+    keys = ["A", "B", "C", "D"]
+    cols, cw, ch = 2, 490, 330
+    W, H = cols * cw, 110 + 2 * ch
+    parts = [
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" font-family="{FONT}">',
+        f'<rect width="{W}" height="{H}" fill="{C_BG}"/>',
+        f'<text x="24" y="36" font-size="19" font-weight="700" fill="{C_TEXT}">Sprint 1 燃尽图 — 四条序列分图（各自独立 Y 轴）</text>',
+        f'<text x="24" y="58" font-size="12.5" fill="{C_MUTED}">四条序列单位不同（项 / 个 / 条），合并成一条线会制造虚假精度，故分图呈现</text>',
+        legend(24, 84),
+    ]
+    for idx, k in enumerate(keys):
+        s = SERIES[k]
+        ox = (idx % cols) * cw
+        oy = 110 + (idx // cols) * ch
+        c = Chart(ox, oy + 44, cw, ch - 90, nice_max(s["total"]))
+        pts = s["points"]
+        actual = [(c.px((d - SPRINT_START).days), c.py(v)) for d, v in pts]
+        proj = [(c.px(i), c.py(v)) for i, v in project(pts, c.n)]
+        parts.append(
+            f'<text x="{ox + 26:.1f}" y="{oy + 28:.1f}" font-size="14" font-weight="700" '
+            f'fill="{C_TEXT}">{esc(s["name"])}（单位：{esc(s["unit"])}）</text>'
+        )
+        parts.append(c.frame())
+        parts.append(c.today_marker())
+        parts.append(c.ideal(s["total"]))
+        parts.append(c.polyline(proj, C_PROJ, "2 4", 2))
+        parts.append(c.polyline(actual, C_ACTUAL))
+        parts.append(c.dots(actual, C_ACTUAL, [f"{v:g}" for _, v in pts]))
+        for j, line in enumerate(s["note"]):
+            parts.append(
+                f'<text x="{ox + 26:.1f}" y="{c.bottom + 40 + j * 15:.1f}" font-size="11" '
+                f'fill="{C_MUTED}">{esc(line)}</text>'
+            )
+    parts.append("</svg>")
+    return "\n".join(parts)
+
+
+# ---------------------------------------------------------------- 几何自检
+def _num(attrs: str, name: str) -> float | None:
+    m = re.search(rf'\b{name}="(-?[\d.]+)"', attrs)
+    return float(m.group(1)) if m else None
+
+
+def validate(svg: str, label: str) -> None:
+    """所有图元坐标与文字估算宽度必须落在 viewBox 内。"""
+    m = re.search(r'viewBox="0 0 ([\d.]+) ([\d.]+)"', svg)
+    if not m:
+        sys.exit(f"[{label}] 缺少 viewBox")
+    W, H = float(m.group(1)), float(m.group(2))
+    bad: list[str] = []
+
+    for attrs in re.findall(r"<line\b([^>]*)>", svg):
+        for nx, ny in (("x1", "y1"), ("x2", "y2")):
+            x, y = _num(attrs, nx), _num(attrs, ny)
+            if x is None or y is None:
+                continue
+            if not (0 <= x <= W and 0 <= y <= H):
+                bad.append(f"line {nx},{ny}=({x},{y}) 越界")
+
+    for attrs in re.findall(r"<circle\b([^>]*)>", svg):
+        cx, cy = _num(attrs, "cx"), _num(attrs, "cy")
+        if cx is not None and cy is not None and not (0 <= cx <= W and 0 <= cy <= H):
+            bad.append(f"circle ({cx},{cy}) 越界")
+
+    for attrs in re.findall(r"<polyline\b([^>]*)>", svg):
+        pts = re.search(r'points="([^"]+)"', attrs)
+        if pts:
+            for pair in pts.group(1).split():
+                px, py = (float(v) for v in pair.split(","))
+                if not (0 <= px <= W and 0 <= py <= H):
+                    bad.append(f"polyline 点 ({px},{py}) 越界")
+
+    for attrs in re.findall(r"<rect\b([^>]*)>", svg):
+        x, y = _num(attrs, "x"), _num(attrs, "y")
+        w, h = _num(attrs, "width"), _num(attrs, "height")
+        if x is not None and y is not None and w is not None and h is not None:
+            if x < 0 or y < 0 or x + w > W + 0.5 or y + h > H + 0.5:
+                bad.append(f"rect ({x},{y},{w}x{h}) 越界")
+
+    for attrs, content in re.findall(r"<text\b([^>]*)>([^<]*)</text>", svg):
+        x, y = _num(attrs, "x"), _num(attrs, "y")
+        if x is None or y is None:
+            continue
+        size = _num(attrs, "font-size") or 11.0
+        anchor = re.search(r'text-anchor="(\w+)"', attrs)
+        anchor = anchor.group(1) if anchor else "start"
+        width = sum(size * (1.0 if ord(ch) > 0x2E80 else 0.55) for ch in content)
+        if anchor == "middle":
+            x0, x1 = x - width / 2, x + width / 2
+        elif anchor == "end":
+            x0, x1 = x - width, x
+        else:
+            x0, x1 = x, x + width
+        if x0 < -1 or x1 > W + 1 or y < 0 or y > H:
+            bad.append(f"text 越界 x=[{x0:.0f},{x1:.0f}] y={y:.0f} «{content[:26]}»")
+
+    if bad:
+        print(f"[{label}] 几何自检失败：", file=sys.stderr)
+        for b in dict.fromkeys(bad):
+            print("  -", b, file=sys.stderr)
+        sys.exit(1)
+    print(f"[{label}] 几何自检通过（viewBox {W:.0f}x{H:.0f}）")
+
+
+def main() -> None:
+    main_svg = render_main()
+    series_svg = render_series()
+    validate(main_svg, "主图")
+    validate(series_svg, "分序列图")
+    (OUT_DIR / "05_燃尽图.svg").write_text(main_svg, encoding="utf-8")
+    (OUT_DIR / "05_燃尽图_分序列.svg").write_text(series_svg, encoding="utf-8")
+    print("wrote:", OUT_DIR / "05_燃尽图.svg")
+    print("wrote:", OUT_DIR / "05_燃尽图_分序列.svg")
+
+
+if __name__ == "__main__":
+    main()
