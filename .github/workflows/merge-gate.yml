@@ -1,0 +1,77 @@
+# =============================================================================
+# AISSPRO 合并门禁（Chief 2026-12-07 P0-①）
+#
+# 背景：PR#6 在 CI 未全绿时被推进到 main —— 合并时刻 develop-push run 的
+#   Image Audit 仍为 pending（合并后被 cancel），而按名称匹配的必过检查被
+#   pull_request run 的同名绿灯满足，pending 未被拦截；合并后 main 自身的
+#   run（47648135715）Integration Test 又转红，main 已推进无法回退。
+#
+# 本工作流的作用：在 AISSPRO CI 每次完成后，对**同一 head 上的全部检查**
+#   （含 pull_request 与 push 两类 run）执行一次严格判定；任何 fail / pending /
+#   cancel / missing 一律判红。判定逻辑与 08_基础设施/scripts/pr-merge-gate.sh
+#   完全同源，两侧保持一致。
+#
+# 仍需人工/设置侧配合（不在本文件范围内）：
+#   1. 把 `Merge Gate` 加入 main 的 required_status_checks.contexts；
+#   2. `enforce_admins` 当前为 false —— 该设置下 `--admin` 会连同状态检查一起
+#      绕过，因此「--admin 仅用于绕过审批数、不得绕过状态检查」在当前配置下
+#      **无法由平台强制**，只能靠流程遵守 + 本门禁显式判红。是否改为 true 属
+#      产品负责人裁决事项。
+# =============================================================================
+
+name: AISSPRO Merge Gate
+
+on:
+  workflow_run:
+    workflows: ["AISSPRO CI"]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: "PR 编号"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  pull-requests: read
+  checks: read
+
+jobs:
+  merge-gate:
+    name: Merge Gate
+    runs-on: ubuntu-latest
+    # 只对 PR 相关的 run 判定；push 到分支的 run 不对应 PR，跳过避免噪声
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.event == 'pull_request'
+    steps:
+      - name: 检出仓库（取门禁脚本）
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: 解析 PR 编号
+        id: pr
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EVENT_NAME: ${{ github.event_name }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          INPUT_PR: ${{ inputs.pr }}
+        run: |
+          set -euo pipefail
+          if [ "${EVENT_NAME}" = "workflow_dispatch" ]; then
+            pr="${INPUT_PR}"
+          else
+            pr=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${HEAD_SHA}/pulls" --jq '.[0].number // empty')
+          fi
+          if [ -z "${pr}" ]; then
+            echo "::error::无法解析 PR 编号（该 commit 可能不属于任何 PR）"
+            exit 1
+          fi
+          echo "解析到 PR #${pr}"
+          echo "pr=${pr}" >> "${GITHUB_OUTPUT}"
+
+      - name: 执行合并门禁判定（五项必过，全部同名检查必须 pass）
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR: ${{ steps.pr.outputs.pr }}
+        run: bash 08_基础设施/scripts/pr-merge-gate.sh "${PR}"
