@@ -68,7 +68,7 @@ docker compose -f docker-compose.full.yml ps
 > compose 已**不再内置任何演示账号**，本变量必须自行写入 `.env`；
 > 留空时后端回落到 `application-local.yml` 的源码默认值。
 
-## 三、验收自检
+## 四、验收自检
 
 ```bash
 cd 08_基础设施/docker
@@ -89,7 +89,7 @@ curl -s http://localhost:5173/healthz
 open http://localhost:8080/swagger-ui.html
 ```
 
-## 四、端到端演示脚本
+## 五、端到端演示脚本
 
 ### 步骤 1｜打开前端
 
@@ -182,7 +182,7 @@ http://localhost:9090     # Prometheus
 
 导入仪表盘：`monitoring/grafana/dashboards/aisspro-overview.json`。
 
-## 五、后端日志核对（验证统一日志格式）
+## 六、后端日志核对（验证统一日志格式）
 
 ```bash
 docker compose -f docker-compose.full.yml logs -f backend | head -30
@@ -194,7 +194,7 @@ docker compose -f docker-compose.full.yml logs -f backend | head -30
 [2026-12-05 13:42:11.482] [INFO] [location.service] [admin] [req-9f2c1a7b] 选址评估完成…
 ```
 
-## 六、演示常见问题
+## 七、演示常见问题
 
 | 现象 | 原因 | 处理 |
 |---|---|---|
@@ -207,7 +207,7 @@ docker compose -f docker-compose.full.yml logs -f backend | head -30
 | 前端 `/api` 返回 502 | 后端未启动或 `API_UPSTREAM` 未解析 | 确认 `backend` 容器 healthy；compose 已用服务名 `http://backend:8080` |
 | 前端容器起不来（bind 80 失败） | 缺少 `NET_BIND_SERVICE` | compose 已声明 `cap_add`；K8s 侧见 `kubernetes/frontend.yaml` |
 
-## 七、停止与清理
+## 八、停止与清理
 
 ```bash
 # 停止（保留数据）
