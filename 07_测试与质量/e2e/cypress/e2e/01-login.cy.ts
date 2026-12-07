@@ -23,7 +23,9 @@ describe('E2E 登录与路由守卫', () => {
   it('test_login_valid_credentials_enter_evaluate_page', () => {
     cy.login('/location/evaluate')
     cy.location('pathname').should('include', '/location/evaluate')
-    cy.contains('.page-header, h1, .page-container').should('exist')
+    // 注意：必须用 cy.get —— cy.contains(单参数) 会把参数当作**文本内容**而非选择器，
+    // 2026-12-07 首次真正执行本用例时因此超时失败（此前因账号未配置长期 pending，缺陷被掩盖）。
+    cy.get('.page-header, h1, .page-container').should('exist')
   })
 
   // @no-auth：只校验请求体字段名（用真实账号会因账号未配置而拿不到成功响应，

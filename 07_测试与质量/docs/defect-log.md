@@ -11,7 +11,7 @@
 | **D-001** | （第二轮已关闭） | **已关闭** | A3 提交 `d4ddb05`；AI 服务实测 `model_version=xgb-loc-v1`；`test_score_model_version_matches_frozen_contract` 由 xfail(strict) 转 **passed** |
 | **D-002** | **事实更正**（原描述有误，见下）+ 修复落点更正为 BD-09 层的一对底层函数 | **已关闭** | A4 主动提出更正并给出复算数据；QA 独立复现旧实现：`old_wgs84_to_bd09(纽约) = -73.999492, 40.718856`，与 A4 报告的 −73.999492 偏差 5.86e-08 → **A4 正确，原缺陷描述有误**，本台账据此更正 |
 | **D-003** | 待决策 → **已裁决并部分落地** | **部分关闭**（角色型 3002 已落地待验证；资源级归属本期不交付） | 产品负责人 2026-12-05 裁决采用**方案 B**（JWT `roles` 声明 + `@PreAuthorize`，不新增角色表、不改冻结表结构，越权统一抛 `ErrorCode.FORBIDDEN(3002)`）；A2 已实现 `AuthProperties` 角色解析、`JwtService` `roles` 声明、`LocationService.delete` 的 `@PreAuthorize("hasRole('ADMIN')")`、`RestAccessDeniedHandler` → 3002；QA 已补角色型 3002 断言 |
-| **D-004** | 待修 → **前端已修** → **前端侧已实测复核**（2026-12-06） | **待验证**（阻塞点已由「后端未运行」转为「测试账号未配置进 AUTH_USERS」——属环境未就绪，非前端缺陷） | `LoginView.vue` 请求体已由 `email` 改为 `username`；**E2E 实测（2026-12-06，后端 8080 在线）**：`test_login_request_payload_uses_username_field` **通过**（D-004 核心证据，已连续两轮实测通过）；另 2 例因测试账号未配置被守卫判为 **pending**（非失败），待 @Backend 配置 `AUTH_USERS` 后复跑即可端到端关闭 |
+| **D-004** | 待修 → **前端已修** → **前端侧已实测复核**（2026-12-06） | **待验证**（2026-12-07 起阻塞点已解除：E2E 默认账号统一为 `admin`/`viewer` 后，`01-login.cy.ts` **5/5 通过**，含 `test_login_request_payload_uses_username_field` 与真实账号登录成功；是否关闭由 Chief 决定） | `LoginView.vue` 请求体已由 `email` 改为 `username`；**E2E 实测（2026-12-06，后端 8080 在线）**：`test_login_request_payload_uses_username_field` **通过**（D-004 核心证据，已连续两轮实测通过）；2026-12-06 时另 2 例因测试账号未配置被守卫判为 **pending**（非失败），**2026-12-07 已用 `admin` 复跑通过** |
 | **D-005** | 待修 → 前端已改 → **已关闭** | **已关闭** | 前端 `DIMENSION_CODES` 实测已为 `traffic → population → rent → competition → visibility`；新增自动回归断言 `contract/test_frontend_contract_alignment.py`（顺序断言，2 用例实测通过），静态比对已升级为**可执行门禁** |
 | **D-006** | 待验证 → **已关闭**（2026-12-06 QA 在团队栈实测通过） | **已关闭** | 兼容容器 `.el-dialog__wrapper` 命中 EP 遗留 `position:fixed` 样式创建层叠上下文，把 `.el-overlay` 困在容器内，候选表格单元格（`z-index:1`）反盖模态框 → 「保存」按钮点不到；修复提交 `0403b29`（`position: static` 复位）。**QA 实测（2026-12-06，团队栈 8080 + dev server 5173）**：`03-plan-compare.cy.ts` **5 passed / 0 failed**，含 `test_savePlan_dialog_appears_with_selected_candidate` 与 `test_savePlan_persists_and_appears_in_plans_page`（保存链路端到端打通）；另窄视口 `04-narrow-viewport.cy.ts` 的弹层可点性断言（B8 / R2，中心点 `elementFromPoint` 命中按钮自身）在 375×812 / 414×896 / 1440×900 三档**全部通过** |
 
@@ -36,7 +36,7 @@
 | D-005 | 前端维度渲染顺序与冻结契约顺序不一致 | 轻微 | 否 | @Frontend | **已关闭**（2026-12-05） |
 | D-006 | 保存方案弹层被候选表格遮挡，「保存」按钮不可点击 | 一般 | 否 | @Frontend | **已关闭**（2026-12-06 实测） |
 | **D-007** | 日志脱敏未生效（MyBatis DEBUG 泄露明文 + 审计参数未落字段值） | **严重** | **是**（数据安全/脱敏/审计类） | @Backend | **明文泄露路径已闭环**（2026-12-06 实测）；**审计 `params=` 空值为已接受的已知限制**（产品负责人裁决）→ 建议 Chief 将状态调为「部分关闭 / 已知限制」，是否关闭由 Chief 与产品负责人定 |
-| **D-008** | 数字字段接受数字字符串（类型强制宽松），契约严格性待澄清 | 轻微 | 否 | Chief 裁决 → @Backend | **待收紧项 —— 代码已提交（`1f04003`）、运行栈未部署**（20:1x 实测仍 200）；部署后由 QA 收紧断言并复测，见 D-008 小节 |
+| **D-008** | 数字字段接受数字字符串（类型强制宽松），契约严格性待澄清 | 轻微 | 否 | Chief 裁决 → @Backend | **运行态已生效 · QA 真实栈实测闭环（2026-12-07）**：类型不匹配统一 400/4001、正例 200、查询串边界不变；剩余为收紧 `integration/test_evaluate_invalid_params.py`（待 Chief 确认），见 D-008 小节 |
 
 > **未关闭缺陷 3 个**：D-003（严重 · 阻断验收 · 资源级缺口）、D-004（致命 · 阻断验收 · 阻塞点为团队栈测试账号，
 > 现已恢复，待端到端复跑）、D-008（轻微 · 待收紧项）。
@@ -275,7 +275,7 @@ grep -rn "owner\|created_by\|user_id" 04_后端项目/src/main/java/com/xiangmen
 |---|---|
 | 严重程度 | **致命** ｜ 阻断验收：**是** |
 | 责任人 | **@Frontend**（A1）主责，**@Backend**（A2）会签 |
-| 状态 | **待验证**（前端已修并实测通过；**2026-12-06 复测：后端已在线**，剩余 2 例因测试账号未配置进 `AUTH_USERS` 而 pending —— 环境未就绪，非产品缺陷） |
+| 状态 | **待验证**（前端已修并实测通过；**2026-12-07 复测：E2E 默认账号统一为 `admin`/`viewer` 后 `01-login.cy.ts` 5/5 通过**，原「剩余 2 例 pending」已解除；是否关闭由 Chief 决定） |
 
 ### 现象
 
@@ -389,11 +389,11 @@ AssertionError: 登录请求体缺少 username 字段（后端 LoginRequest 要�
 | `test_login_unauthenticated_redirects_to_login_with_redirect` | 通过 | 通过 | **通过**（`@no-auth`，不依赖测试账号） |
 
 > **结论**：D-004 的**前端侧已实测修复**（请求体字段名与后端契约对齐，断言由失败转通过，且已连续两轮实测通过）。
-> 剩余 2 例的阻塞点已从「后端 8080 未运行」转移到「**测试账号 `qa_tester` 未配置进后端 `AUTH_USERS`**」——
-> 登录接口实测返回 HTTP 401 / 业务码 3001，属**环境未就绪**、非产品缺陷。
-> 2026-12-06 起 E2E 已加**鉴权守卫**（见 `docs/runbook.md` 2.4），
-> 此类情况一律判 **pending（跳过）而非 failed**，不再把环境问题污染成缺陷记录。
-> @Backend 配置 `AUTH_USERS` 后复跑 5/5 通过即可关闭本缺陷。
+> 2026-12-06 时剩余 2 例的阻塞点是「测试账号 `qa_tester` 未配置进后端 `AUTH_USERS`」（登录 401 / 3001，属环境未就绪、非产品缺陷）。
+> **2026-12-07 更新**：按站会裁决，E2E 默认账号统一为 `admin` / `viewer`（**不**把 `qa_tester` 系列配进运行态 `AUTH_USERS`，
+> 因其默认口令是公开仓库明文），`01-login.cy.ts` **5/5 通过**（含 `test_login_valid_credentials_enter_evaluate_page`
+> 与 `test_login_token_is_stored_in_localstorage`），原 2 例 pending 已解除。
+> 该轮同时修掉一处**我方用例缺陷**：`cy.contains(单参数)` 被当作文本内容而非选择器（详见 `reports/evidence/E2E-guard-2026-12-06.md` 第六节）。
 > **仍需 @Backend 会签**：`POST /api/v1/auth/login` 必须可签发真实 JWT（当前返回体需含 `roles` 声明，见 D-003）。
 
 ---
@@ -583,7 +583,7 @@ QA 自建 QA 专用后端实例（容器 `qa-backend`）并灌入合成 FIXTURE 
 |---|---|
 | 严重程度 | 轻微 ｜ 阻断验收：否 |
 | 责任人 | **Chief 裁决** → 如需修复则 @Backend |
-| 状态 | **待收紧项 —— 代码已提交、运行栈未部署**：@Backend `1f04003`「D-008 关闭请求体标量强制转换，类型不匹配统一 400/4001」已进入仓库，但团队栈运行镜像 `aisspro/backend:0.1.0` 早于该提交，**2026-12-06 20:1x 实测仍为 HTTP 200**。等镜像重建部署后由 QA 收紧断言并复测 |
+| 状态 | **运行态已生效 · QA 真实栈实测闭环（2026-12-07）**：@Backend `1f04003` + 镜像重建（`a4936afefe47`，2026-12-07 11:55）后，团队栈 8080 实测**标量类型不匹配统一 400 / 4001**，正例 200。**剩余动作**：收紧 `integration/test_evaluate_invalid_params.py`（本轮未动，待 Chief 确认） |
 
 ### 2026-12-06 事实记录（团队栈实测，@Backend 落地前）
 
@@ -611,6 +611,41 @@ QA 自建 QA 专用后端实例（容器 `qa-backend`）并灌入合成 FIXTURE 
 > ③ 通过后收紧 `integration/test_evaluate_invalid_params.py::test_numeric_string_parameters_are_parsed_without_error`
 > （改为断言 4xxx + 正向对照），并同步本台账状态。
 > **在部署生效前收紧断言会让整套件对当前运行栈报失败**，故本轮保持原状。
+
+### 2026-12-07 真实团队栈复测（运行态已生效 · D-008 闭环）
+
+> 环境：团队栈 `http://localhost:8080`（容器 `aisspro-backend-1`，镜像 `aisspro/backend:0.1.0` = `sha256:a4936afefe47…`，
+> 构建于 2026-12-07 11:55:07，**晚于** `1f04003` 的 2026-12-06 20:12:40）；账号 `admin`(ADMIN)，凭据从本机 gitignore 的 env 读取。
+> 口径依据 `JacksonCoercionConfig`：对 `Integer` / `Float` / `Boolean` 逻辑类型把 `CoercionInputShape.String` 设为 `Fail`；
+> **不含** `Textual` / `DateTime` / `OtherScalar` / 枚举；**查询串 `@RequestParam` 不受影响**。
+
+| 类别 | 请求 | HTTP | 业务码 | 响应 message / details |
+|---|---|---|---|---|
+| 正例 | `POST /locations/evaluate` 全部类型正确 | **200** | 200 | 操作成功 |
+| 反例 | `radius_m: "500"`（Integer ← String） | **400** | **4001** | 请求参数校验失败 / `请求体格式错误或字段类型不匹配` |
+| 反例 | `longitude: "121.4737"`（Double ← String） | **400** | **4001** | 同上 |
+| 反例 | `budget_per_sqm: "800"`（Integer ← String） | **400** | **4001** | 同上 |
+| 反例 | `weights: {"交通": "0.2"}`（Map 值 Double ← String） | **400** | **4001** | 同上 |
+| 反例 | `longitude: "abc"`（非数字字符串） | **400** | **4001** | 同上（与类型不匹配**同路径**） |
+| 反例 | `POST /locations` `budget_per_sqm: "800"` | **400** | **4001** | 同上 |
+| 正例 | `GET /api/v1/data/poi?longitude=…&radius_m=500&page=1&size=20` | **200** | 200 | 操作成功 |
+| 边界 | 同上但查询串**全为字符串形态**（`radius_m=500` 等） | **200** | 200 | 行为不变（符合 `1f04003` 声明的边界） |
+
+后端日志佐证（同一时刻）：`WARN GlobalExceptionHandler - 请求体解析失败: JSON parse error: Cannot coerce String value ("500") to java.lang.Integer value (but might if coercion using CoercionConfig was enabled)`。
+
+**结论：D-008 在真实运行态已闭环 —— 类型不匹配统一 400 / 4001，不再发生隐式强制转换；正例与查询串边界未受影响。**
+
+> **未覆盖项（如实说明）**：`Boolean` 逻辑类型虽在配置内，但当前三个请求 DTO（`EvaluateLocationRequest` / `SaveLocationRequest` /
+> `PoiQueryRequest`）**无 Boolean 字段**（`Boolean` 只出现在实体 `Location.isDeleted` / `LocationScore.isDeleted` 与
+> `RateLimitProperties.enabled`，均不参与请求体反序列化），故**无法在真实栈构造布尔反例**；该口径只能由 @Backend 的
+> `JacksonCoercionConfigTest` 单测覆盖。
+>
+> **附带观察（非 D-008、不属我方目录）**：未定义路由（如 `POST /api/v1/pois/query`）被 `GlobalExceptionHandler` 兜底为
+> **HTTP 500 / code 1000**（日志：`NoResourceFoundException: No static resource api/v1/pois/query`），
+> 按契约错误码分段应为 4xxx。**仅登记观察，未改后端代码**。
+>
+> **剩余动作（待 Chief 确认后执行）**：收紧 `integration/test_evaluate_invalid_params.py::test_numeric_string_parameters_are_parsed_without_error`
+> —— 改为断言「字符串数字 → 400 / 4001」+ 数值类型正向对照 200。本轮按派工范围**未改动该用例**。
 
 ### QA 动作口径（Chief 2026-12-06 指示）
 

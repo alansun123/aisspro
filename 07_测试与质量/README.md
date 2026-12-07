@@ -97,12 +97,14 @@ S3 批量 1000 POI：库内 **1339** 个 POI，查询 **8.1 ms**、评估 **33.1
 > （`environment` / `topology_note` / `acceptance_note` 字段），后续新增场景不会漏标。
 > AI 评分服务取自 `aisspro/ai:0.1.0` 运行实例（已复核：容器内混淆矩阵 sha256 与仓库 Linux 基准一致）。
 
-**端到端实测（2026-12-06，新增鉴权守卫）**：Cypress 17 个用例 → **3 passed / 0 failed / 14 pending**。
-守卫在 Node 侧探测后端可达性与测试账号配置状态：
-后端不在线 → 全部 skip；**后端在线但 `AUTH_USERS` 未配置测试账号 → 仅标题带 `@no-auth` 的用例执行，其余 skip**
-（skip 不 fail —— 环境未就绪不记成产品缺陷，也不伪造通过）。
-本轮 3 条通过用例含 D-004 的回归断言 `test_login_request_payload_uses_username_field`。
-证据：`reports/evidence/E2E-guard-2026-12-06.md`。
+**端到端实测（2026-12-07，账号统一为 `admin`/`viewer` 后补跑）**：Cypress 17 个用例 → **17 passed / 0 failed / 0 pending**
+（`01-login` 5/5、`02-evaluate-flow` 7/7、`03-plan-compare` 5/5，含 D-006 保存链路与 D-004 回归断言）。
+2026-12-07 站会裁决：E2E guard 默认账号改为 `admin`(ADMIN) / `viewer`(USER)，**不**把 `qa_tester` 系列配进运行态 `AUTH_USERS`
+（其默认口令是公开仓库明文）；**口令只从环境变量 `AISS_TEST_PASSWORD` 读，配置内不内置任何明文**。
+
+> 历史留痕（2026-12-06，守卫上线首跑）：17 用例 → **3 passed / 0 failed / 14 pending** —— 当时默认账号 `qa_tester` 未配置进 `AUTH_USERS`，
+> 依赖登录态的 14 条被守卫 skip。守卫口径：后端不在线 → 全部 skip；后端在线但账号未配置 → 仅标题带 `@no-auth` 的用例执行，其余 skip
+> （skip 不 fail —— 环境未就绪不记成产品缺陷，也不伪造通过）。证据：`reports/evidence/E2E-guard-2026-12-06.md`。
 
 > **口径切换已留痕（2026-12-06，Linux 权威环境）**：A3 钉死解释器 3.12 并按 Linux 重算指标
 > （`95ca9ef`，依赖钉版 `a34222c`）。同一份代码 / seed / 钉版下 **XGBoost 指标在 macOS 与 Linux 有小幅差异**
