@@ -42,6 +42,21 @@ export function equalWeights(): IWeights {
   return weights
 }
 
+/**
+ * 各维度等权 —— **表单原始刻度（0–100 整数）**
+ *
+ * 由 `equalWeights()` 等比例放大到 0–100 刻度（5 维各 20，总和 100），
+ * 保证「等权」只有一个定义来源；归一化后仍是 0.2 × 5。
+ */
+export function equalRawWeights(): IWeights {
+  const equal = equalWeights()
+  const weights = {} as IWeights
+  DIMENSION_CODES.forEach((code) => {
+    weights[code] = Math.round(equal[code] * 100)
+  })
+  return weights
+}
+
 /** 权重总和 */
 export function sumWeights(weights: Partial<IWeights>): number {
   return DIMENSION_CODES.reduce((sum, code) => {
