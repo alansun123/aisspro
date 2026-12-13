@@ -86,13 +86,14 @@ SERIES = {
         "name": "S 承诺故事点剩余",
         "unit": "点",
         "total": 11,
-        "points": [(d, 11) for d in D12[3:8]] + [(dt.date(2026, 12, 13), 3)],
+        "points": [(d, 11) for d in D12[3:8]] + [(dt.date(2026, 12, 13), 2)],
         "note": [
             "分母 = Sprint 2 承诺 11 点",
             "US-001 1 + US-003 3 + US-005 5 + NF-001 2",
             "12-08 ~ 12-12：连续 5 天零消减",
             "12-13：US-003（3 点）+ US-005（5 点）落地 → 11 → 3 点",
-            "剩余：US-001 1 点（评分可导出）+ NF-001 2 点",
+            "12-13 晚：US-001（1 点，评分可导出）落地 → 3 → 2 点",
+            "剩余：NF-001 2 点（热力图/报告验收被 US-004/US-007 挡住）",
         ],
     },
 }
@@ -324,7 +325,7 @@ def render_main() -> str:
 <rect width="{W}" height="{H}" fill="{C_BG}"/>
 <text x="24" y="36" font-size="19" font-weight="700" fill="{C_TEXT}">Sprint 1–2 燃尽图 — 承诺故事点剩余</text>
 <text x="24" y="58" font-size="12.5" fill="{C_MUTED}">迭代 2026-12-05 ~ 2026-12-14（10 天）｜口径 = S 承诺故事点剩余（单位：点），分母 = Sprint 2 承诺 11 点</text>
-<text x="24" y="78" font-size="12.5" fill="{C_MUTED}">故事点基线已可用（01_合同与需求/06_用户故事.docx v1.2 · 功能小计 58 点）；判定权归 Chief，只认仓库文件与实际运行结果</text>
+<text x="24" y="78" font-size="12.5" fill="{C_MUTED}">故事点基线已可用（01_合同与需求/06_用户故事.docx v1.4 · 功能小计 49 点）；判定权归 Chief，只认仓库文件与实际运行结果</text>
 {legend(24, 100)}
 {c.frame()}
 {c.today_marker()}

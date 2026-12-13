@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="980" height="1280" viewBox="0 0 980 1280" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif">
-<rect width="980" height="1280" fill="#FFFFFF"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="980" height="1295" viewBox="0 0 980 1295" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif">
+<rect width="980" height="1295" fill="#FFFFFF"/>
 <text x="24" y="36" font-size="19" font-weight="700" fill="#172B4D">Sprint 1–2 燃尽图 — 五条序列分图（各自独立 Y 轴）</text>
 <text x="24" y="58" font-size="12.5" fill="#6B778C">五条序列单位不同（项 / 个 / 条 / 点），合并成一条线会制造虚假精度，故分图呈现</text>
 <line x1="24.0" y1="84.0" x2="50.0" y2="84.0" stroke="#97A0AF" stroke-width="2.5" stroke-dasharray="6 5"/>
@@ -274,8 +274,8 @@
 <line x1="62.0" y1="941.0" x2="62.0" y2="1111.0" stroke="#42526E" stroke-width="1.5"/>
 <line x1="419.3" y1="941.0" x2="419.3" y2="1111.0" stroke="#DE350B" stroke-width="1.5" stroke-dasharray="3 3"/><text x="419.3" y="933.0" text-anchor="middle" font-size="11" font-weight="600" fill="#DE350B">今天</text>
 <line x1="62.0" y1="986.3" x2="464.0" y2="1111.0" stroke="#97A0AF" stroke-width="2" stroke-dasharray="6 5"/>
-<polyline points="419.3,1077.0 464.0,1111.0" fill="none" stroke="#FF8B00" stroke-width="2" stroke-dasharray="2 4"/>
-<polyline points="196.0,986.3 240.7,986.3 285.3,986.3 330.0,986.3 374.7,986.3 419.3,1077.0" fill="none" stroke="#0052CC" stroke-width="2.5"/>
+<polyline points="419.3,1088.3 464.0,1111.0" fill="none" stroke="#FF8B00" stroke-width="2" stroke-dasharray="2 4"/>
+<polyline points="196.0,986.3 240.7,986.3 285.3,986.3 330.0,986.3 374.7,986.3 419.3,1088.3" fill="none" stroke="#0052CC" stroke-width="2.5"/>
 <circle cx="196.0" cy="986.3" r="4.5" fill="#0052CC" stroke="#fff" stroke-width="1.5"/>
 <text x="196.0" y="976.3" text-anchor="middle" font-size="12" font-weight="700" fill="#0052CC">11</text>
 <circle cx="240.7" cy="986.3" r="4.5" fill="#0052CC" stroke="#fff" stroke-width="1.5"/>
@@ -286,11 +286,12 @@
 <text x="330.0" y="976.3" text-anchor="middle" font-size="12" font-weight="700" fill="#0052CC">11</text>
 <circle cx="374.7" cy="986.3" r="4.5" fill="#0052CC" stroke="#fff" stroke-width="1.5"/>
 <text x="374.7" y="976.3" text-anchor="middle" font-size="12" font-weight="700" fill="#0052CC">11</text>
-<circle cx="419.3" cy="1077.0" r="4.5" fill="#0052CC" stroke="#fff" stroke-width="1.5"/>
-<text x="419.3" y="1067.0" text-anchor="middle" font-size="12" font-weight="700" fill="#0052CC">3</text>
+<circle cx="419.3" cy="1088.3" r="4.5" fill="#0052CC" stroke="#fff" stroke-width="1.5"/>
+<text x="419.3" y="1078.3" text-anchor="middle" font-size="12" font-weight="700" fill="#0052CC">2</text>
 <text x="26.0" y="1151.0" font-size="11" fill="#6B778C">分母 = Sprint 2 承诺 11 点</text>
 <text x="26.0" y="1166.0" font-size="11" fill="#6B778C">US-001 1 + US-003 3 + US-005 5 + NF-001 2</text>
 <text x="26.0" y="1181.0" font-size="11" fill="#6B778C">12-08 ~ 12-12：连续 5 天零消减</text>
 <text x="26.0" y="1196.0" font-size="11" fill="#6B778C">12-13：US-003（3 点）+ US-005（5 点）落地 → 11 → 3 点</text>
-<text x="26.0" y="1211.0" font-size="11" fill="#6B778C">剩余：US-001 1 点（评分可导出）+ NF-001 2 点</text>
+<text x="26.0" y="1211.0" font-size="11" fill="#6B778C">12-13 晚：US-001（1 点，评分可导出）落地 → 3 → 2 点</text>
+<text x="26.0" y="1226.0" font-size="11" fill="#6B778C">剩余：NF-001 2 点（热力图/报告验收被 US-004/US-007 挡住）</text>
 </svg>
