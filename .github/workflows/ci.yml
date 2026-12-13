@@ -99,7 +99,7 @@ jobs:
                 -v "$PWD":/w -w /w \
                 -v "$HOME/.m2":/root/.m2 \
                 maven:3.9-eclipse-temurin-17 \
-                mvn -B -q verify -DskipTests; then
+                mvn -B -U -q verify -DskipTests; then
               echo "::endgroup::"
               sudo -n chown -R "$(id -u):$(id -g)" "$HOME/.m2" || true
               exit 0
@@ -159,7 +159,7 @@ jobs:
                 -v "$PWD":/w -w /w \
                 -v "$HOME/.m2":/root/.m2 \
                 maven:3.9-eclipse-temurin-17 \
-                mvn -B test \
+                mvn -B -U test \
                   -Dsurefire.failIfNoTests=true \
                   -Dfailsafe.failIfNoTests=true; then
               echo "::endgroup::"
@@ -386,7 +386,7 @@ jobs:
                 -e POSTGRES_DB=aisspro_test -e POSTGRES_USER=aisspro \
                 -e POSTGRES_PASSWORD=ci_only_ephemeral_pw \
                 maven:3.9-eclipse-temurin-17 \
-                mvn -B verify \
+                mvn -B -U verify \
                   -Dsurefire.failIfNoTests=true \
                   -Dfailsafe.failIfNoTests=true; then
               echo "::endgroup::"
