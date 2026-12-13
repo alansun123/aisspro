@@ -57,7 +57,7 @@ paths:
               $ref: '#/components/schemas/LoginRequest'
             example:
               username: admin
-              password: Aisspro@2026
+              password: <string>
       responses:
         '200':
           description: 登录成功

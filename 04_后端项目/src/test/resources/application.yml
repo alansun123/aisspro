@@ -10,7 +10,8 @@ aisspro:
     expire-minutes: 60
     issuer: aisspro-backend
   auth:
-    # admin / Aisspro@2026 （BCrypt 哈希）
+    # 测试专用 admin 账号（BCrypt 哈希）；口令由本地 .env / 运行栈 AUTH_USERS 注入，
+    # 明文口令不写入本仓库。
     users: "admin:$2a$10$VaqGntRArWWqegoshlllpOG1F9MmnMssWMiy/TuKpWcvZmI4Xa0Vm"
 
 logging:

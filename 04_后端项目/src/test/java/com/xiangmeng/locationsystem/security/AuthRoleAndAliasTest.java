@@ -31,12 +31,11 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
  */
 class AuthRoleAndAliasTest {
 
-    /** 固定测试口令。 */
-    private static final String RAW_PASSWORD = "Aisspro@2026";
+    /** 固定测试口令（**测试专用常量，非任何演示账号口令**，仅用于本单元测试）。 */
+    private static final String RAW_PASSWORD = "TestOnly-Pwd-2026!";
 
-    /** 固定测试口令的 BCrypt 哈希。 */
-    private static final String PASSWORD_HASH =
-            "$2a$10$VaqGntRArWWqegoshlllpOG1F9MmnMssWMiy/TuKpWcvZmI4Xa0Vm";
+    /** 固定测试口令的 BCrypt 哈希（运行时生成，保证与 {@link #RAW_PASSWORD} 始终一致）。 */
+    private static final String PASSWORD_HASH = new BCryptPasswordEncoder().encode(RAW_PASSWORD);
 
     /** JWT 服务。 */
     private JwtService jwtService;
