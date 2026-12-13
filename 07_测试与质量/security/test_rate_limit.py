@@ -107,7 +107,7 @@ def test_rate_limit_is_scoped_per_principal(backend_client, auth_headers) -> Non
         auth_headers: 用户 A 的鉴权头。
     """
     second_username = os.environ.get("AISS_TEST_USER_2", "qa_tester_b")
-    second_password = os.environ.get("AISS_TEST_PASSWORD_2", "Qa@Test2026b")
+    second_password = os.environ.get("AISS_TEST_PASSWORD_2", "")
     login = backend_client.post(
         "/api/v1/auth/login", json={"username": second_username, "password": second_password}
     )

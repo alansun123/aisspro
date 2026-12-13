@@ -141,7 +141,7 @@ def test_cross_user_resource_access_returns_3002(backend_client, require_local_b
     if owner.status_code != 200:
         pytest.skip("待环境就绪后执行：测试账号未配置到后端 AUTH_USERS")
     other_username = os.environ.get("AISS_TEST_USER_2", "qa_tester_b")
-    other_password = os.environ.get("AISS_TEST_PASSWORD_2", "Qa@Test2026b")
+    other_password = os.environ.get("AISS_TEST_PASSWORD_2", "")
     other = backend_client.post(
         "/api/v1/auth/login", json={"username": other_username, "password": other_password}
     )

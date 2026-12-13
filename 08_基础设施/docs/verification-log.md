@@ -365,6 +365,9 @@ aisspro-frontend-1  Up (healthy)  0.0.0.0:5173->80/tcp
 
 ### 七·三 全栈端到端（12 服务）
 
+> **已过时**：本小节为摘要而非原始输出，且其中的登录凭据、角色与端口（`5173`、角色 `USER`）已被 2026-12-06 的 D-010 整改与 AUTH_USERS 环境注入改变。
+> 当前真实输出见 **八、本轮全栈端到端真实输出（2026-12-07）**。
+
 ```
 $ docker compose -f docker-compose.full.yml -p aisspro ps
 ai-service / backend / frontend / postgis / redis / minio / elasticsearch /
@@ -394,3 +397,88 @@ $ curl -s http://localhost:8000/health
 | `.env` 的 `JWT_SECRET` 仅 29 字节 | `docker compose config` 解析出 backend `JWT_SECRET` 长度 = **29**；而当前运行实例为 42 字节（栈启动时 `.env` 尚为长值） | 现在 `up`/重建 backend 会拿到 29 字节密钥，HS256 要求 ≥32 → 启动或签发失败 | **未改**，按 Chief 指示属产品负责人决策类；建议 `.env` 与 `.env.example` 对齐为 `dev_only_change_me_jwt_secret_min_32_bytes` |
 | `.env` 的 `AUTH_USERS` 占位哈希含 `$` | `docker compose config` 产生 **5** 条 `variable is not set` 告警 | 该行未被 `docker-compose.full.yml` 引用（其内置 `$$` 转义的演示账号），但告警噪声会掩盖真实插值问题；若将来改用 `${AUTH_USERS}` 会拿到被破坏的值 | **未改**；建议删除该行或用单引号包裹 |
 | 开发栈端口全网可达 | `docker ps` 显示 `0.0.0.0`：6379(Redis 免密，`redis-cli ping` 直接 PONG)、9200、9000-9001、9090、3000、8081、8080、8000、5173 | 同网段可直连无口令 Redis 与全部管理面 | **未改**；建议默认绑 `127.0.0.1`（`HOST_PORT` 侧加 `127.0.0.1:` 前缀）并给 Redis 设口令，属鉴权与暴露面决策 |
+
+---
+
+## 八、本轮全栈端到端真实输出（2026-12-07）
+
+> 补齐说明：本节为**原始输出**，取代 七·三 的摘要。口令不写入本文档，
+> 由 `.env` 的 `AUTH_USERS`（BCrypt 哈希）决定。
+
+### 8.1 `docker compose ps`（真实输出，11 个常驻服务全部 healthy）
+
+```
+$ docker compose -f docker-compose.full.yml -p aisspro ps
+NAME                          IMAGE                                                  SERVICE             STATUS                  PORTS
+aisspro-ai-service-1          aisspro/ai:0.1.0                                       ai-service          Up 16 hours (healthy)  127.0.0.1:8000->8000/tcp
+aisspro-airflow-postgres-1    postgres:15-alpine                                     airflow-postgres    Up 16 hours (healthy)  5432/tcp
+aisspro-airflow-webserver-1   apache/airflow:2.10.5-python3.12                       airflow-webserver   Up 20 hours (healthy)  127.0.0.1:8081->8080/tcp
+aisspro-backend-1             aisspro/backend:0.1.0                                  backend             Up 16 hours (healthy)  127.0.0.1:8080->8080/tcp
+aisspro-elasticsearch-1       docker.elastic.co/elasticsearch/elasticsearch:8.17.3   elasticsearch       Up 20 hours (healthy)  127.0.0.1:9200->9200/tcp
+aisspro-frontend-1            aisspro/frontend:0.1.0                                 frontend            Up 16 hours (healthy)  127.0.0.1:15173->80/tcp
+aisspro-grafana-1             grafana/grafana:11.4.0                                 grafana             Up 20 hours (healthy)  127.0.0.1:3000->3000/tcp
+aisspro-minio-1               pgsty/silo:RELEASE.2026-11-12T00-00-00Z                minio               Up 20 hours (healthy)  127.0.0.1:9000-9001->9000-9001/tcp
+aisspro-postgis-1             postgis/postgis:15-3.4                                 postgis             Up 17 hours (healthy)  127.0.0.1:5432->5432/tcp
+aisspro-prometheus-1          prom/prometheus:v3.1.0                                 prometheus          Up 20 hours (healthy)  127.0.0.1:9090->9090/tcp
+aisspro-redis-1               redis:7.4-alpine                                        redis               Up 20 hours (healthy)  127.0.0.1:6379->6379/tcp
+```
+
+第 12 个服务 `airflow-init` 为一次性初始化容器（`Exited`），不计入常驻健康数。
+**全部端口均绑定 `127.0.0.1`**（D-010 安全加固后），前端容器对外固定 `15173`。
+
+### 8.2 鉴权（经前端反代 `127.0.0.1:15173`）
+
+```
+$ curl -s -X POST http://127.0.0.1:15173/api/v1/auth/login \
+    -H 'Content-Type: application/json' -d "{\"username\":\"admin\",\"password\":\"$ADMIN_PASSWORD\"}"
+{"code": 200, "message": "操作成功", "roles": ["ADMIN"]}
+
+$ curl -s -X POST http://127.0.0.1:15173/api/v1/auth/login \
+    -H 'Content-Type: application/json' -d "{\"username\":\"viewer\",\"password\":\"$VIEWER_PASSWORD\"}"
+{"code": 200, "message": "操作成功", "roles": ["USER"]}
+
+$ curl -s -X POST http://127.0.0.1:15173/api/v1/auth/login \
+    -H 'Content-Type: application/json' -d '{"username":"admin","password":"__wrong__"}'
+{"code": 3001, "message": "用户名或密码错误"}
+```
+
+说明：compose 已不再内置任何账号，`AUTH_USERS` 由 `.env` 注入；
+错误口令返回「用户名或密码错误」而非「未认证或凭证已失效」，证明 D-009 未复发
+（请求路径为单一 `/api/v1`）。
+
+### 8.3 业务链路
+
+```
+$ curl -s -o /dev/null -w "%{http_code}\n" \
+    -H "Authorization: Bearer $TOKEN" http://127.0.0.1:15173/api/v1/locations
+200
+
+$ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+    -d '{"brand_type":"咖啡","longitude":121.4737,"latitude":31.2304,"radius_m":1000,"budget_per_sqm":120}' \
+    http://127.0.0.1:15173/api/v1/locations/evaluate
+code=200 candidates=20
+```
+
+### 8.4 健康检查
+
+```
+$ curl -s http://127.0.0.1:8080/actuator/health
+{"status":"UP","groups":["liveness","readiness"]}
+
+$ curl -s http://127.0.0.1:8000/health
+{"status":"healthy","service":"aisspro-ai-scoring","model_version":"xgb-loc-v1",
+ "model_loaded":true,"training_data_source":"SYNTHETIC"}
+```
+
+### 8.5 D-007 运行态（泄露面）
+
+```
+$ docker logs aisspro-backend-1 2>&1 | grep -c "==> Parameters"   → 0
+$ docker logs aisspro-backend-1 2>&1 | grep -cE "1[3-9][0-9]{9}"  → 0
+$ docker logs aisspro-backend-1 2>&1 | grep -c " DEBUG "          → 0
+```
+
+### 8.6 本节未覆盖的已知缺口（不在本次补齐范围）
+
+- `qa-backend` / `qa-backend-degraded` / `qa-backend-ratelimit` 仍绑 `0.0.0.0:18081/18082/18083`，
+  宿主 LAN `192.168.31.246` 实测可达 —— 属 ② 类暴露面，容器属 A5，未改动。

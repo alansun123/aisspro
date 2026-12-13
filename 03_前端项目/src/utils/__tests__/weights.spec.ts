@@ -8,6 +8,7 @@ import {
   DEFAULT_NORMALIZED_WEIGHTS,
   DEFAULT_RAW_WEIGHTS,
   cloneWeights,
+  equalRawWeights,
   equalWeights,
   normalizeWeights,
   sumWeights,
@@ -123,5 +124,39 @@ describe('cloneWeights', () => {
     const source = cloneWeights(DEFAULT_NORMALIZED_WEIGHTS)
     source.traffic = 0.9
     expect(DEFAULT_NORMALIZED_WEIGHTS.traffic).toBe(0.3)
+  })
+})
+
+describe('equalRawWeights（表单原始刻度等权）', () => {
+  it('5 维各 20，总和 100', () => {
+    const raw = equalRawWeights()
+    DIMENSION_CODES.forEach((code) => {
+      expect(raw[code]).toBe(20)
+    })
+    expect(sumWeights(raw)).toBe(100)
+  })
+
+  it('归一化后与 equalWeights() 一致', () => {
+    expect(normalizeWeights(equalRawWeights())).toEqual(equalWeights())
+  })
+
+  it('返回独立副本（不污染调用方状态）', () => {
+    const raw = equalRawWeights()
+    raw.traffic = 99
+    expect(equalRawWeights().traffic).toBe(20)
+  })
+})
+
+describe('原始权重总和 ≠ 100 不拦截（契约：归一化而非报错）', () => {
+  it('总和 110 时归一化后仍为 1.0', () => {
+    const normalized = normalizeWeights({
+      traffic: 30,
+      population: 20,
+      rent: 20,
+      competition: 30,
+      visibility: 10,
+    })
+    expect(sumWeights({ traffic: 30, population: 20, rent: 20, competition: 30, visibility: 10 })).toBe(110)
+    expect(sumWeights(normalized)).toBeCloseTo(1, 6)
   })
 })

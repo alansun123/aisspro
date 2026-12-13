@@ -68,33 +68,46 @@
 
 ### 2.5 页面与组件
 
-| 路径                                               | 说明                                                     |
-| -------------------------------------------------- | -------------------------------------------------------- |
-| `src/views/login/LoginView.vue`                    | 登录页（邮箱+密码 / 手机验证码，后端接口待联调）         |
-| `src/views/dashboard/HomeView.vue`                 | 首页工作台（切片入口）                                   |
-| `src/views/location/EvaluateView.vue`              | **选址评估页**（切片主页面）                             |
-| `src/views/location/PlansView.vue`                 | 方案列表 + 多方案评分对比（US-024 / US-025）             |
-| `src/components/location/CriteriaForm.vue`         | 评估表单：业态 / 坐标 / 半径 / 预算 / 5 维权重滑块       |
-| `src/components/location/LocationMap.vue`          | 地图：Mapbox GL 标注 + 评分色阶；**无 token 降级占位图** |
-| `src/components/location/CandidateTable.vue`       | 候选点位列表（评分等级 / 风险等级 / 数据来源）           |
-| `src/components/location/ScoreRadarChart.vue`      | ECharts 雷达图（维度得分）                               |
-| `src/components/location/ContributionBarChart.vue` | ECharts 贡献度柱状图                                     |
-| `src/components/location/PlanCompareChart.vue`     | 多方案评分对比图（柱状 + 雷达）                          |
-| `src/components/common/EChart.vue`                 | ECharts 通用容器（自适应 resize）                        |
-| `src/components/common/PageHeader.vue`             | 页头                                                     |
+| 路径                                               | 说明                                                      |
+| -------------------------------------------------- | --------------------------------------------------------- |
+| `src/views/login/LoginView.vue`                    | 登录页（邮箱+密码 / 手机验证码，后端接口待联调）          |
+| `src/views/dashboard/HomeView.vue`                 | 首页工作台（切片入口）                                    |
+| `src/views/location/EvaluateView.vue`              | **选址评估页**（切片主页面）                              |
+| `src/views/location/PlansView.vue`                 | 方案列表 + 多方案评分对比（US-024 / US-025）              |
+| `src/components/location/CriteriaForm.vue`         | 评估表单：业态 / 坐标 / 半径 / 预算 / 5 维权重滑块        |
+| `src/components/location/LocationMap.vue`          | 地图：Mapbox GL 标注 + 评分色阶；**无 token 降级占位图**  |
+| `src/components/location/CandidateTable.vue`       | 候选点位列表（评分等级 / 风险等级 / 数据来源）            |
+| `src/components/location/ScoreRadarChart.vue`      | ECharts 雷达图（维度得分）                                |
+| `src/components/location/ContributionBarChart.vue` | ECharts 贡献度柱状图                                      |
+| `src/components/location/PlanCompareChart.vue`     | 多方案评分对比图（柱状 + 雷达）                           |
+| `src/components/location/PlanCompareTable.vue`     | 多点位对比表格（US-005 / F-002：3–5 个点位总分 + 5 维分） |
+| `src/components/common/EChart.vue`                 | ECharts 通用容器（自适应 resize）                         |
+| `src/components/common/PageHeader.vue`             | 页头                                                      |
+
+### 2.7 权重与导出工具
+
+| 路径                               | 说明                                                                                    |
+| ---------------------------------- | --------------------------------------------------------------------------------------- |
+| `src/utils/weights.ts`             | 权重归一化；新增 `equalRawWeights()`（表单原始刻度等权，5 维各 20）                     |
+| `src/utils/recommended-weights.ts` | 6 个冻结业态的推荐权重预设（**业态经验预设，SYNTHETIC DATA 合成数据**，非真实经营结论） |
+| `src/utils/compare-export.ts`      | 多点位对比行派生 + CSV 生成 + **原生 `Blob` / `a[download]` 下载**（零第三方依赖）      |
 
 ### 2.6 单元测试
 
-| 路径                                            | 覆盖点                                                          |
-| ----------------------------------------------- | --------------------------------------------------------------- |
-| `src/utils/__tests__/weights.spec.ts`           | 权重归一化（总和恒为 1.0 / 全零兜底 / 精度）                    |
-| `src/utils/__tests__/validation.spec.ts`        | 表单校验（经纬度 / 半径 / 预算 / 权重）                         |
-| `src/utils/__tests__/guards.spec.ts`            | 类型守卫（契约字段判定与收窄）                                  |
-| `src/utils/__tests__/api-envelope.spec.ts`      | 统一响应体解包与错误码处理                                      |
-| `src/utils/__tests__/contract-payloads.spec.ts` | 请求体字段名回归（登录 `username` / 保存方案 5 字段，D-004）    |
-| `src/utils/__tests__/dimension-order.spec.ts`   | 维度渲染顺序回归（D-005，锁定冻结契约维度序）                   |
-| `src/utils/__tests__/error-codes.spec.ts`       | 权限段错误码语义（3001 / 3002 / 3003 三段互斥，D-003 联动）     |
-| `src/utils/__tests__/token-roles.spec.ts`       | JWT `roles` 声明解析（ADMIN / USER / 非法令牌兜底，D-003 联动） |
+| 路径                                              | 覆盖点                                                                  |
+| ------------------------------------------------- | ----------------------------------------------------------------------- |
+| `src/utils/__tests__/weights.spec.ts`             | 权重归一化（总和恒为 1.0 / 全零兜底 / 精度）                            |
+| `src/utils/__tests__/validation.spec.ts`          | 表单校验（经纬度 / 半径 / 预算 / 权重）                                 |
+| `src/utils/__tests__/guards.spec.ts`              | 类型守卫（契约字段判定与收窄）                                          |
+| `src/utils/__tests__/api-envelope.spec.ts`        | 统一响应体解包与错误码处理                                              |
+| `src/utils/__tests__/contract-payloads.spec.ts`   | 请求体字段名回归（登录 `username` / 保存方案 5 字段，D-004）            |
+| `src/utils/__tests__/dimension-order.spec.ts`     | 维度渲染顺序回归（D-005，锁定冻结契约维度序）                           |
+| `src/utils/__tests__/error-codes.spec.ts`         | 权限段错误码语义（3001 / 3002 / 3003 三段互斥，D-003 联动）             |
+| `src/utils/__tests__/token-roles.spec.ts`         | JWT `roles` 声明解析（ADMIN / USER / 非法令牌兜底，D-003 联动）         |
+| `src/utils/__tests__/recommended-weights.spec.ts` | 业态推荐权重（6 业态齐备 / 总和 100 / 未知业态兜底 / 合成数据标注口径） |
+| `src/utils/__tests__/compare-export.spec.ts`      | 多点位对比导出（CSV 表头 / 行数 / 转义 / BOM / 原生下载链路）           |
+| `src/utils/__tests__/breakpoints.spec.ts`         | 窄视口断点单一来源（CSS 媒体查询与 JS 断点同口径扫描锁定）              |
+| `src/utils/__tests__/chart-labels.spec.ts`        | 窄视口图表轴标签折行规则                                                |
 
 ## 三、页面清单
 
@@ -245,7 +258,7 @@ pnpm format
 | --- | --------------------------------- | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 1   | `pnpm install`                    | 干净 `node_modules` + `--frozen-lockfile`                                                          | 通过，55s                                                                                                                                                                                                           |
 | 2   | `pnpm build`                      | `vue-tsc --noEmit && vite build`                                                                   | 通过，built in 3.87s                                                                                                                                                                                                |
-| 3   | `pnpm test`                       | Vitest（jsdom）                                                                                    | 10 个文件 / **114 个用例全部通过**（D-004 / D-005 / D-006 / D-003 / 评审 #4 回归已含）                                                                                                                              |
+| 3   | `pnpm test`                       | Vitest（jsdom）                                                                                    | 12 个文件 / **146 个用例全部通过**（D-004 / D-005 / D-006 / D-003 / 评审 #4 / US-003 / US-005 回归已含）                                                                                                            |
 | 4   | `pnpm lint`                       | ESLint（Vue3 + Airbnb TS + Prettier）                                                              | 0 error                                                                                                                                                                                                             |
 | 4-1 | `pnpm format:check`               | Prettier                                                                                           | 全部文件通过 Prettier 检查                                                                                                                                                                                          |
 | 5   | 地图无 token 不白屏               | 浏览器实测，未配置 `VITE_MAPBOX_TOKEN` / `VITE_AMAP_KEY`                                           | 渲染占位示意图 + 橙色告警「未配置 VITE_MAPBOX_TOKEN…」                                                                                                                                                              |
@@ -257,7 +270,7 @@ pnpm format
 | 11  | 登录请求体字段名（D-004）         | 单测 `contract-payloads.spec.ts` + 页面实测拦截                                                    | 请求体为 `{username, password}`，**不含 `email`**                                                                                                                                                                   |
 | 12  | 保存方案请求体字段（D-004 联动）  | 单测 `contract-payloads.spec.ts`                                                                   | 只含 5 个契约字段，**不含 `radius_m / weights / evaluation_id / remark`**                                                                                                                                           |
 | 13  | 维度渲染顺序（D-005）             | 单测 `dimension-order.spec.ts`                                                                     | `DIMENSION_CODES` 与冻结契约一致；4 个渲染组件均从该常量派生，无硬编码维度                                                                                                                                          |
-| 14  | 登录链路实跑（D-004 回归）        | 真实登录页提交 → 校验桩捕获请求体                                                                  | 桩收到 `{"username":"qa_tester@example.com","password":"Qa@Test2026"}`，键集恰为 `["username","password"]`，**无 `email`**；登录成功跳 `/location/evaluate`                                                         |
+| 14  | 登录链路实跑（D-004 回归）        | 真实登录页提交 → 校验桩捕获请求体                                                                  | 桩收到的请求体键集恰为 `["username","password"]`，**无 `email`**（口令走本地 `.env`，**仓库内不存明文口令**）；登录成功跳 `/location/evaluate`                                                                      |
 | 15  | 评估请求体实跑                    | 点击「开始评估」→ 校验桩捕获请求体                                                                 | 键集 `["brand_type","longitude","latitude","radius_m","budget_per_sqm","weights"]`，与后端 `EvaluateLocationRequest`（全局 SNAKE_CASE）逐字段一致                                                                   |
 | 16  | 保存方案请求体实跑                | 填写方案名 + 备注 → 保存 → 校验桩捕获请求体                                                        | 键集恰为 `["name","longitude","latitude","brand_type","budget_per_sqm"]` 5 字段，**不含** `radius_m / weights / evaluation_id / remark`                                                                             |
 | 17  | 非法输入被前端拦截                | 预算填 `999999` → 点击「开始评估」                                                                 | 出现 `.el-form-item__error`「每㎡预算需在 1 ~ 100000 元之间」；**桩请求计数不变**（未下发请求）                                                                                                                     |
@@ -275,6 +288,26 @@ pnpm format
 > `narrow-{375x812,414x896}-{01-login,02-evaluate,03-save-dialog,04-plans}.png` 与
 > `narrow-layout-report.json`。**走查数据来自临时契约桩（`/tmp`，端口 8099），不是真实后端**；
 > 真实后端联调凭据未知，未做猜测。
+>
+> 第 24–26 项（US-003 权重向导 / US-005 多点位对比）的实测取值留证见
+> `docs/evidence/f003-f002-acceptance-evidence.json`（含权重总和、下发权重、CSV 表头与行数、
+> 超限提示原文）。同样基于临时契约桩。
+
+### 8.1 US-003 权重向导 / US-005 多点位对比 验收实测（2026-12-13）
+
+> 浏览器实测（Cypress 临时工程置于 `/tmp`，不入库）；数据来自临时契约桩（`/tmp`，端口 8099），
+> **不是真实后端**；真实后端联调凭据未知，未做猜测。取证见
+> `docs/evidence/f003-f002-acceptance-evidence.json`。
+
+| 验收项                 | 实测输出                                                                                                                                                                                                                                                    |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 权重总和可见           | 5 维均为 20 时界面显示「**总和 100 / 100**」；第 2 维调到 30 后显示「**总和 110 / 100**」                                                                                                                                                                   |
+| 总和 ≠ 100 不拦截      | 上述 110 状态下点「开始评估」**无 `.el-form-item__error`**，请求已发出；下发给后端的 `weights` = traffic 0.181818 / population 0.272727 / rent 0.181818 / competition 0.181818 / visibility 0.181819，**总和 = 1.0**                                        |
+| 智能推荐（US-003 AC3） | 业态「餐饮」点「智能推荐」后 5 维填入 **30 / 25 / 20 / 15 / 10**；界面出现「来源为业态经验预设（**SYNTHETIC DATA 合成数据**），非真实经营结论」                                                                                                             |
+| 均分                   | 点「均分」后 5 维均为 **20**，总和文案「总和 100 / 100」                                                                                                                                                                                                    |
+| 并发对比 3–5 个点位    | 勾选 5 个方案后同屏展示对比表 **5 行**（表头：点位名 / 经纬度 / 总分 / 人流量 / 客群匹配度 / 租金性价比 / 竞争环境 / 可视性与可达性 / 标记），首行「方案A … 总分 88」                                                                                       |
+| 导出对比表格（CSV）    | 点「导出对比表格」经 `a[download]` 下载 `aisspro-方案对比-20261213-1538.csv`；表头含**点位名 / 总分 / 5 个维度分 / 5 个权重(%)** 列，**数据行 = 5**（= 选中点数），首行 `"方案A","121.471","31.231","88","80","82","84","86","88","20","20","20","20","20"` |
+| 对比上限 5             | 勾选第 6 个被**明确拒绝**并提示「**最多同时对比 5 个方案（US-024 AC1），已拒绝第 6 个选择**」，拒绝后仍为「已选 5 / 5 个方案用于对比」，对比表仍 5 行                                                                                                       |
 
 ## 九、已知限制
 

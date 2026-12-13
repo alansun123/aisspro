@@ -38,9 +38,13 @@ export default defineConfig({
     screenshotOnRunFailure: true,
     retries: { runMode: 1, openMode: 0 },
     env: {
-      // 测试账号（与后端 AUTH_USERS 一致）
-      username: process.env.AISS_TEST_USER || 'qa_tester',
-      password: process.env.AISS_TEST_PASSWORD || 'Qa@Test2026',
+      // 测试账号：默认用运行态 AUTH_USERS 中的演示账号 admin(ADMIN) / viewer(USER)。
+      // 2026-12-07 站会裁决：**不**把 qa_tester / qa_tester_b / qa_admin 配进运行态 AUTH_USERS ——
+      // 它们的默认口令是公开仓库里的明文，配进去等于把公开口令变成真实可用凭据。
+      // **口令只从环境变量读，绝不内置任何明文**：未提供时留空 → 守卫登录探测失败 →
+      // 判「账号未配置」→ 依赖登录态的用例 skip（不 fail、不伪造通过）。
+      username: process.env.AISS_TEST_USER || 'admin',
+      password: process.env.AISS_TEST_PASSWORD || '',
       // 后端地址（守卫直接探测后端；须与前端 VITE_API_BASE_URL 指向同一实例）
       apiBaseUrl: process.env.AISS_BASE_URL || 'http://localhost:8080',
       // 评估参数（冻结契约示例值）
@@ -123,8 +127,9 @@ export default defineConfig({
               backendReachable: true,
               accountConfigured: false,
               reason:
-                `登录未成功（HTTP ${response.status}，业务码 ${code}），` +
-                `请在后端 AUTH_USERS 中配置账号 ${username}`,
+                `登录未成功（HTTP ${response.status}，业务码 ${code}），账号 ${username}：` +
+                `请确认运行态 AUTH_USERS 含该账号，并通过环境变量 AISS_TEST_PASSWORD 提供口令` +
+                `（本配置不内置任何明文口令）`,
             })
           } catch (error) {
             return conclude({

@@ -41,6 +41,7 @@
 | 11 | 验收追溯矩阵（机器可读） | [`docs/traceability.json`](docs/traceability.json) | — |
 | 12 | 覆盖率实测工具 | [`tools/measure_coverage.py`](tools/measure_coverage.py) | — |
 | 13 | 覆盖基座（pytest 配置 / 夹具 / 工厂） | [`conftest.py`](conftest.py) · [`factories/`](factories/) · [`qa_env.py`](qa_env.py) · [`pytest.ini`](pytest.ini) | — |
+| 14 | 台账漂移校验（看板 × 台账 × 仓库实际） | [`tools/check_board_sync.py`](tools/check_board_sync.py) | B-001 |
 
 ---
 
@@ -83,10 +84,12 @@ Top-50 / Top-100 / Top-200 重合度 0.4 / 0.67 / 0.825 —— 分歧集中在�
 （|ΔMAE| 4.6663 < 事前登记的 5 分实用门槛，差 0.3337 分）→ **总判定 inconclusive，不宣布模型胜出**；
 结论二 · Top-10 重合度 → `separate_metric_not_pre_registered`，**独立指标，不参与胜负判定**。
 
-**性能实测（评审问题 11，2026-12-06 本地开发栈复跑）**：单次选址评估 p95 **52.5 ms**、最差单次 **50.5 ms**
-（硬指标 ≤ 5 秒，余量约 95 倍）；并发 100 用户 500 请求 **0 错误**（错误率 0%）、p95 **1829.7 ms**、吞吐 **62.30 rps**；
-S3 批量 1000 POI：库内 **1339** 个 POI，查询 **9.2 ms**、评估 **49.8 ms**。
+**性能实测（评审问题 11，2026-12-06 20:12 本地开发栈复跑）**：单次选址评估 p95 **31.1 ms**、最差单次 **34.9 ms**
+（硬指标 ≤ 5 秒，余量约 160 倍）；并发 100 用户 500 请求 **0 错误**（错误率 0%）、p95 **865.9 ms**、吞吐 **122.88 rps**；
+S3 批量 1000 POI：库内 **1339** 个 POI，查询 **8.1 ms**、评估 **33.1 ms**。
 详见 `reports/performance/summary.md`（含历史轮次并列留痕）。
+> **数字以 `reports/performance/*.json` 的 `measured_at` 为唯一事实来源** —— `performance/` 用例每次全量运行都会重写产物，
+> 摘要与 README 须与同目录 JSON 同轮同步；不同轮次差异来自本机负载，**不代表容量变化**。
 
 > **性能口径声明（Chief 2026-12-06 要求）**：以上数字取自**本地单节点开发栈** ——
 > **本地开发栈 · 非生产拓扑 · 仅作 Sprint 1 回归基线**；
@@ -95,12 +98,14 @@ S3 批量 1000 POI：库内 **1339** 个 POI，查询 **9.2 ms**、评估 **49.8
 > （`environment` / `topology_note` / `acceptance_note` 字段），后续新增场景不会漏标。
 > AI 评分服务取自 `aisspro/ai:0.1.0` 运行实例（已复核：容器内混淆矩阵 sha256 与仓库 Linux 基准一致）。
 
-**端到端实测（2026-12-06，新增鉴权守卫）**：Cypress 17 个用例 → **3 passed / 0 failed / 14 pending**。
-守卫在 Node 侧探测后端可达性与测试账号配置状态：
-后端不在线 → 全部 skip；**后端在线但 `AUTH_USERS` 未配置测试账号 → 仅标题带 `@no-auth` 的用例执行，其余 skip**
-（skip 不 fail —— 环境未就绪不记成产品缺陷，也不伪造通过）。
-本轮 3 条通过用例含 D-004 的回归断言 `test_login_request_payload_uses_username_field`。
-证据：`reports/evidence/E2E-guard-2026-12-06.md`。
+**端到端实测（2026-12-07，账号统一为 `admin`/`viewer` 后补跑）**：Cypress 17 个用例 → **17 passed / 0 failed / 0 pending**
+（`01-login` 5/5、`02-evaluate-flow` 7/7、`03-plan-compare` 5/5，含 D-006 保存链路与 D-004 回归断言）。
+2026-12-07 站会裁决：E2E guard 默认账号改为 `admin`(ADMIN) / `viewer`(USER)，**不**把 `qa_tester` 系列配进运行态 `AUTH_USERS`
+（其默认口令是公开仓库明文）；**口令只从环境变量 `AISS_TEST_PASSWORD` 读，配置内不内置任何明文**。
+
+> 历史留痕（2026-12-06，守卫上线首跑）：17 用例 → **3 passed / 0 failed / 14 pending** —— 当时默认账号 `qa_tester` 未配置进 `AUTH_USERS`，
+> 依赖登录态的 14 条被守卫 skip。守卫口径：后端不在线 → 全部 skip；后端在线但账号未配置 → 仅标题带 `@no-auth` 的用例执行，其余 skip
+> （skip 不 fail —— 环境未就绪不记成产品缺陷，也不伪造通过）。证据：`reports/evidence/E2E-guard-2026-12-06.md`。
 
 > **口径切换已留痕（2026-12-06，Linux 权威环境）**：A3 钉死解释器 3.12 并按 Linux 重算指标
 > （`95ca9ef`，依赖钉版 `a34222c`）。同一份代码 / seed / 钉版下 **XGBoost 指标在 macOS 与 Linux 有小幅差异**
@@ -216,7 +221,7 @@ cd e2e && npm install && npx cypress run
 | `AISS_DB_NAME` / `AISS_DB_USER` / `AISS_DB_PASSWORD` | `aisspro_qa_test` / 自动发现 / 自动发现 | **隔离测试库**（QA 自建，与开发库 `aisspro` 分离） |
 | `AISS_JWT_SECRET` | 测试专用密钥（≥32 字节） | 仅本地测试使用 |
 | `AISS_TEST_USER` / `AISS_TEST_PASSWORD` | 测试账号 | 登录集成测试 |
-| `AISS_TEST_ADMIN_USER` / `AISS_TEST_ADMIN_PASSWORD` | `qa_admin` / `Qa@Test2026a` | **ADMIN 角色**账号（D-003 角色鉴权、删除接口用例） |
+| `AISS_TEST_ADMIN_USER` / `AISS_TEST_ADMIN_PASSWORD` | `qa_admin` / （空，必填） | **ADMIN 角色**账号（D-003 角色鉴权、删除接口用例）；**口令只从环境变量读，仓库内不留明文**（D-010） |
 
 > **数据库参数自动发现**：PostGIS 容器由 @DataEngineer 维护，**容器名与宿主端口会随重建而变化**
 > （实测出现过 `aisspro-postgis` @ 55432 → `aisspro-postgis-1` @ 5432 → 临时 `aisspro-data-test-postgis` @ 55433）。
@@ -242,6 +247,7 @@ cd e2e && npm install && npx cypress run
 | A/B 测试实测结果 | `reports/ab/ab_report.md` · `ab_report.json` | `ab/run_ab_test.py` |
 | 用例执行摘要 | `reports/execution-summary.md` | 每次执行后落盘 |
 | 缺陷台账 | `docs/defect-log.md` | 发现缺陷即时登记 |
+| 台账漂移校验报告 | 终端输出（不入库） | `python3 tools/check_board_sync.py`（只读脚本；漂移 N>0 时退出码 1） |
 | 性能结果 | `reports/performance/` | `pytest -m perf` 产出 JSON（摘要见 `reports/performance/summary.md`） |
 
 **所有数字必须来自实际执行输出**；未执行的项在报告中写明「待环境就绪后执行」，不填占位数值。

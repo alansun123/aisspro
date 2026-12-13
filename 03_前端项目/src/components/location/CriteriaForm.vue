@@ -71,6 +71,12 @@
 
     <el-form-item label="评分维度权重" prop="weights">
       <div class="criteria-form__weights">
+        <div class="criteria-form__weight-sum-row">
+          <span class="text-muted">原始权重总和（提交时按比例归一化到 1.0）</span>
+          <span class="criteria-form__weight-sum" :class="{ 'is-deviated': isWeightSumDeviated }">
+            总和 {{ rawWeightSum }} / {{ WEIGHT_SCALE_TOTAL }}
+          </span>
+        </div>
         <div v-for="code in DIMENSION_CODES" :key="code" class="criteria-form__weight">
           <div class="criteria-form__weight-head">
             <span class="criteria-form__weight-label">{{ DIMENSION_LABELS[code] }}</span>
@@ -94,6 +100,15 @@
           >
           <el-button size="small" text type="primary" @click="resetWeights">重置默认权重</el-button>
         </div>
+        <div class="criteria-form__weight-actions">
+          <el-button size="small" type="primary" plain @click="applyRecommended">智能推荐</el-button>
+          <el-button size="small" plain @click="applyEqualWeights">均分</el-button>
+        </div>
+        <div class="text-muted">
+          「智能推荐」按业态经验预设给出权重，来源为{{ RECOMMENDED_WEIGHTS_SOURCE }}； 「均分」为 5 维各
+          {{ equalRawWeightValue }}。总和不等于 {{ WEIGHT_SCALE_TOTAL }}
+          不拦截提交，将按比例归一化到 1.0。
+        </div>
       </div>
     </el-form-item>
 
@@ -112,6 +127,7 @@
  * 提交时由 store 组装为契约要求的 `weights`（总和 1.0）。
  */
 import { computed, ref } from 'vue'
+import { ElMessage } from 'element-plus'
 import type { FormInstance, FormRules } from 'element-plus'
 import {
   BRAND_TYPES,
@@ -120,7 +136,8 @@ import {
   type DimensionCode,
   type ILocationCriteria,
 } from '@/types/location'
-import { DEFAULT_RAW_WEIGHTS, normalizeWeights } from '@/utils/weights'
+import { DEFAULT_RAW_WEIGHTS, equalRawWeights, normalizeWeights, sumWeights } from '@/utils/weights'
+import { RECOMMENDED_WEIGHTS_SOURCE, recommendedRawWeights } from '@/utils/recommended-weights'
 import {
   RADIUS_CHOICES,
   validateBudget,
@@ -134,6 +151,9 @@ interface Props {
   loading: boolean
   pickMode: boolean
 }
+
+/** 权重原始刻度上限（0–100），也是表单总和的基准值 */
+const WEIGHT_SCALE_TOTAL = 100
 
 const props = defineProps<Props>()
 
@@ -152,6 +172,15 @@ const normalizedTotal = computed(() =>
     .reduce((sum, value) => sum + value, 0)
     .toFixed(3),
 )
+
+/** 原始权重总和（归一化前的值，总和 ≠ 100 不拦截提交） */
+const rawWeightSum = computed(() => sumWeights(props.modelValue.weights))
+
+/** 总和是否偏离 100（偏离时高亮，提醒会被归一化） */
+const isWeightSumDeviated = computed(() => rawWeightSum.value !== WEIGHT_SCALE_TOTAL)
+
+/** 等权在原始刻度下的取值（5 维各 20） */
+const equalRawWeightValue = Math.round(WEIGHT_SCALE_TOTAL / DIMENSION_CODES.length)
 
 const rules: FormRules<ILocationCriteria> = {
   brand_type: [{ required: true, message: '请选择品牌业态', trigger: 'change' }],
@@ -219,6 +248,24 @@ function resetWeights(): void {
   patch({ weights: { ...DEFAULT_RAW_WEIGHTS } })
 }
 
+/**
+ * 「智能推荐」：按当前业态套用一组预设权重（US-003 AC3）
+ *
+ * 预设来源为业态经验预设（SYNTHETIC DATA 合成数据），界面上必须同时给出该标注，
+ * 不得让用户误以为是真实经营数据算出的结论。
+ */
+function applyRecommended(): void {
+  const brand = props.modelValue.brand_type
+  patch({ weights: recommendedRawWeights(brand) })
+  ElMessage.info(`已应用「${brand}」推荐权重（${RECOMMENDED_WEIGHTS_SOURCE}）`)
+}
+
+/** 「均分」：5 维等权（原始刻度各 20，总和 100） */
+function applyEqualWeights(): void {
+  patch({ weights: equalRawWeights() })
+  ElMessage.info(`已设为 5 维等权（各 ${equalRawWeightValue}）`)
+}
+
 function onRadiusChange(value: unknown): void {
   patch({ radius_m: value as ILocationCriteria['radius_m'] })
 }
@@ -280,6 +327,32 @@ async function onSubmit(): Promise<void> {
   border-top: 1px dashed #ebeef5;
   font-size: 12px;
   color: #606266;
+}
+
+.criteria-form__weight-sum-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.criteria-form__weight-sum {
+  color: #606266;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+/* 总和偏离 100 时高亮：提醒会被归一化（不拦截提交） */
+.criteria-form__weight-sum.is-deviated {
+  color: #e6a23c;
+}
+
+.criteria-form__weight-actions {
+  display: flex;
+  gap: 8px;
+  margin: 8px 0 4px;
 }
 
 .criteria-form__actions {
