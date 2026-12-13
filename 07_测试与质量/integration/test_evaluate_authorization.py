@@ -28,7 +28,7 @@ PLANS_PATH = "/api/v1/locations"
 
 #: 第二个测试账号（用于跨用户越权断言）
 SECOND_USERNAME = os.environ.get("AISS_TEST_USER_2", "qa_tester_b")
-SECOND_PASSWORD = os.environ.get("AISS_TEST_PASSWORD_2", "Qa@Test2026b")
+SECOND_PASSWORD = os.environ.get("AISS_TEST_PASSWORD_2", "")
 
 
 def test_evaluate_without_token_returns_3001(backend_client) -> None:

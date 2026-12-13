@@ -1,19 +1,25 @@
 # AISSPRO 缺陷台账 · A5 QA
 
-> 维护人：**A5 QA** ｜ 切片 V5 ｜ 最后更新：2026-12-06（第四轮复核：E2E 鉴权守卫上线）
-> 缺陷状态与看板「一、本迭代任务看板」「三、评审问题跟踪」同步。
+> 维护人：**A5 QA** ｜ 切片 V5 ｜ 最后更新：2026-12-13（第五轮复核：台账与看板口径对齐 + D-010/D-011 补录）
+> 缺陷状态与看板「三·一、Sprint 1 切片缺陷跟踪与 Chief 裁决」同步；
+> **台账与看板的漂移由 `tools/check_board_sync.py` 自动校验**（只读脚本，不修改任何文件）。
 > **所有缺陷均已用可执行用例复现**，未复现的不登记。
 
-### 缺陷状态总表（截至 2026-12-06 第四轮复核：E2E 鉴权守卫上线）
+### 缺陷状态总表（截至 2026-12-13 第五轮复核）
 
 | 缺陷 | 本轮变更 | 当前状态 | 依据 |
 |---|---|---|---|
 | **D-001** | （第二轮已关闭） | **已关闭** | A3 提交 `d4ddb05`；AI 服务实测 `model_version=xgb-loc-v1`；`test_score_model_version_matches_frozen_contract` 由 xfail(strict) 转 **passed** |
-| **D-002** | **事实更正**（原描述有误，见下）+ 修复落点更正为 BD-09 层的一对底层函数 | **已关闭** | A4 主动提出更正并给出复算数据；QA 独立复现旧实现：`old_wgs84_to_bd09(纽约) = -73.999492, 40.718856`，与 A4 报告的 −73.999492 偏差 5.86e-08 → **A4 正确，原缺陷描述有误**，本台账据此更正 |
-| **D-003** | 待决策 → **已裁决并部分落地** | **部分关闭**（角色型 3002 已落地待验证；资源级归属本期不交付） | 产品负责人 2026-12-05 裁决采用**方案 B**（JWT `roles` 声明 + `@PreAuthorize`，不新增角色表、不改冻结表结构，越权统一抛 `ErrorCode.FORBIDDEN(3002)`）；A2 已实现 `AuthProperties` 角色解析、`JwtService` `roles` 声明、`LocationService.delete` 的 `@PreAuthorize("hasRole('ADMIN')")`、`RestAccessDeniedHandler` → 3002；QA 已补角色型 3002 断言 |
-| **D-004** | 待修 → **前端已修** → **前端侧已实测复核**（2026-12-06） | **待验证**（2026-12-07 起阻塞点已解除：E2E 默认账号统一为 `admin`/`viewer` 后，`01-login.cy.ts` **5/5 通过**，含 `test_login_request_payload_uses_username_field` 与真实账号登录成功；是否关闭由 Chief 决定） | `LoginView.vue` 请求体已由 `email` 改为 `username`；**E2E 实测（2026-12-06，后端 8080 在线）**：`test_login_request_payload_uses_username_field` **通过**（D-004 核心证据，已连续两轮实测通过）；2026-12-06 时另 2 例因测试账号未配置被守卫判为 **pending**（非失败），**2026-12-07 已用 `admin` 复跑通过** |
+| **D-002** | **事实更正**（原描述有误，见下）+ 修复落点更正为 BD-09 层的一对底层函数 | **已关闭** | A4 提交 `1d5d5ac`（境外保护四向统一）+ `f32cd4d`（README 同步）；QA 独立复现旧实现并实测：`old_wgs84_to_bd09(纽约) = -73.999492, 40.718856`，与 A4 报告的 −73.999492 偏差 5.86e-08 → **A4 正确，原缺陷描述有误**，本台账据此更正；修复后境外坐标不再偏移 |
+| **D-003** | 角色型 3002 **已闭环**；资源级归属**本期不交付** | **部分关闭** | **① 角色型 3002 已闭环**：`943c7dd` 落地 `@PreAuthorize` + JWT `roles`，`40a8b0a` 补齐运行态 ADMIN/USER 双账号；QA 团队栈实测正反对照 USER DELETE **403 / 3002**、ADMIN DELETE 200 + 9 字段删除前快照、删除后详情 **404 / 2001**；Chief 2026-12-06 20:3x 独立复跑一致。**② 资源级归属按产品负责人 2026-12-05 裁决第 ④ 条本期不交付**（`locations` 表 9 字段无归属人字段，落地须走正式契约变更申请、与甲方规格对齐） |
+| **D-004** | 待修 → 前端已修 → **已关闭**（2026-12-13 复核） | **已关闭** | 前端 `LoginView.vue` 下发 `username`；后端 `943c7dd` 支持 `email` 别名；**E2E `01-login.cy.ts` 5/5 通过**（QA `188c15e` 修 `cy.contains` 选择器误用后）；**Chief 2026-12-07 独立复跑 17/17**（`01-login` 5/5 + `02-evaluate-flow` 7/7 + `03-plan-compare` 5/5） |
 | **D-005** | 待修 → 前端已改 → **已关闭** | **已关闭** | 前端 `DIMENSION_CODES` 实测已为 `traffic → population → rent → competition → visibility`；新增自动回归断言 `contract/test_frontend_contract_alignment.py`（顺序断言，2 用例实测通过），静态比对已升级为**可执行门禁** |
-| **D-006** | 待验证 → **已关闭**（2026-12-06 QA 在团队栈实测通过） | **已关闭** | 兼容容器 `.el-dialog__wrapper` 命中 EP 遗留 `position:fixed` 样式创建层叠上下文，把 `.el-overlay` 困在容器内，候选表格单元格（`z-index:1`）反盖模态框 → 「保存」按钮点不到；修复提交 `0403b29`（`position: static` 复位）。**QA 实测（2026-12-06，团队栈 8080 + dev server 5173）**：`03-plan-compare.cy.ts` **5 passed / 0 failed**，含 `test_savePlan_dialog_appears_with_selected_candidate` 与 `test_savePlan_persists_and_appears_in_plans_page`（保存链路端到端打通）；另窄视口 `04-narrow-viewport.cy.ts` 的弹层可点性断言（B8 / R2，中心点 `elementFromPoint` 命中按钮自身）在 375×812 / 414×896 / 1440×900 三档**全部通过** |
+| **D-006** | 待验证 → **已关闭**（Chief 2026-12-07 独立复跑确认） | **已关闭** | 修复提交 `0403b29`（`position: static` 复位层叠上下文）；QA 2026-12-06 团队栈实测 `03-plan-compare.cy.ts` **5 passed / 0 failed**；**Chief 2026-12-07 独立复跑 17/17**，保存链路两条用例逐条通过；QA 选择器仍为 `.el-dialog__wrapper`（未改成 `.el-overlay`） |
+| **D-007** | 明文泄露路径 **已闭环**；审计 `params=` 空值为**已接受的已知限制** | **已关闭**（含已接受限制） | @Backend `c8657e6` + 镜像重建（运行镜像 `sha256:9cb1d5343d88…`）；Chief 复测与 QA 同批复测一致：`==>  Parameters:` 行 **0**、明文手机号 **0** 处、脱敏串 `138****5678` 2 处；QA `6d43465` 摘除 `test_audit_log_masks_sensitive_parameters` 的 strict xfail；`test_audit_log_contains_masked_parameter_values` 按裁决保留 xfail |
+| **D-008** | 运行态已生效 → **已关闭**（2026-12-13 复核） | **已关闭** | @Backend `1f04003` + 镜像重建（`a4936afefe47`，2026-12-07 11:55）；**QA 真实团队栈实测**：标量类型不匹配统一 **400 / 4001**，正例 **200**，查询串边界不变；残余动作仅为收紧 `integration/test_evaluate_invalid_params.py` 断言（未动，待 Chief 确认） |
+| **D-009** | 待处理 → **已关闭**（2026-12-13 补录） | **已关闭** | DevOps `75c31f1`（2026-12-06 19:26:55）：`ci.yml:504`/`:568` 两处构建参数与 Dockerfile ARG 默认值均置空，已进 main |
+| **D-010** | 整改已入库 → **残留明文待清**（2026-12-13 补录） | **部分关闭** | DevOps `d433952`（compose 弱口令/密钥默认值改空占位、真值走 `.env`）+ `be2c87f`（demo-runbook 移除明文弱口令）+ `78e8c88`（后端 README 移除明文演示口令）**已入库**；但**受跟踪文件中仍有明文演示口令残留**（含本目录，QA 于 2026-12-13 清理自己的部分），须由各目录属主清理并由产品负责人决定是否轮换口令 |
+| **D-011** | 待处理 → **已关闭**（2026-12-13 补录） | **已关闭** | DevOps `fdf2efe`「新增仓库根 `.dockerignore` 构建上下文裁剪（由 Chief 授权、DevOps 代写落盘）」**已入库**：排除 `.git`、`**/node_modules`、`**/target`、`**/dist`、`**/__pycache__`、`**/.venv`、`**/.env`（保留 `.env.example`）、`05_AI模型项目/models/artifacts`（保留 `models/`）、`**/*.docx` / `*.pdf` / `*.xlsx` |
 
 ## 状态图例
 
@@ -30,21 +36,24 @@
 | 编号 | 标题 | 严重程度 | 阻断验收 | 责任人 | 状态 |
 |---|---|---|---|---|---|
 | D-001 | AI 模型版本号与冻结契约不一致 | 一般 | ~~是~~ → 已解除 | @AIEngineer | **已关闭**（2026-12-05） |
-| D-002 | BD-09 坐标转换对境外坐标施加偏移，与模块文档不一致 | 轻微 | 否 | @DataEngineer | **已关闭**（2026-12-05） |
-| D-003 | 越权（3002）无归属模型，资源级归属不可实现 | 严重 | **是**（角色型已落地，资源级缺口保留） | Chief 裁决 → @Backend | **部分关闭**（2026-12-05） |
-| D-004 | 登录请求字段名不一致（前端 `email` vs 后端 `username`） | **致命** | **是** | @Frontend + @Backend | **待验证**（前端已修） |
+| D-002 | BD-09 坐标转换对境外坐标施加偏移，与模块文档不一致 | 轻微 | 否 | @DataEngineer | **已关闭**（`1d5d5ac` + `f32cd4d`；QA 实测复算一致，2026-12-05） |
+| D-003 | 越权（3002）无归属模型，资源级归属不可实现 | 严重 | **是**（角色型已闭环，资源级缺口保留） | Chief 裁决 → @Backend | **部分关闭**（2026-12-13 复核）：**① 角色型 3002 已闭环**（`943c7dd` + `40a8b0a`，QA 与 Chief 双向实测 USER DELETE 403/3002、ADMIN DELETE 200 + 快照）；**② 资源级归属按裁决第 ④ 条本期不交付** |
+| D-004 | 登录请求字段名不一致（前端 `email` vs 后端 `username`） | **致命** | **是** → 已解除 | @Frontend + @Backend | **已关闭**（2026-12-13 复核）：前端下发 `username`；`01-login.cy.ts` **5/5**；Chief 2026-12-07 独立复跑 **17/17** |
 | D-005 | 前端维度渲染顺序与冻结契约顺序不一致 | 轻微 | 否 | @Frontend | **已关闭**（2026-12-05） |
-| D-006 | 保存方案弹层被候选表格遮挡，「保存」按钮不可点击 | 一般 | 否 | @Frontend | **已关闭**（2026-12-06 实测） |
-| **D-007** | 日志脱敏未生效（MyBatis DEBUG 泄露明文 + 审计参数未落字段值） | **严重** | **是**（数据安全/脱敏/审计类） | @Backend | **明文泄露路径已闭环**（2026-12-06 实测）；**审计 `params=` 空值为已接受的已知限制**（产品负责人裁决）→ 建议 Chief 将状态调为「部分关闭 / 已知限制」，是否关闭由 Chief 与产品负责人定 |
-| **D-008** | 数字字段接受数字字符串（类型强制宽松），契约严格性待澄清 | 轻微 | 否 | Chief 裁决 → @Backend | **运行态已生效 · QA 真实栈实测闭环（2026-12-07）**：类型不匹配统一 400/4001、正例 200、查询串边界不变；剩余为收紧 `integration/test_evaluate_invalid_params.py`（待 Chief 确认），见 D-008 小节 |
+| D-006 | 保存方案弹层被候选表格遮挡，「保存」按钮不可点击 | 一般 | 否 | @Frontend | **已关闭**（`0403b29`；QA 5/5 + Chief 2026-12-07 独立复跑 17/17） |
+| **D-007** | 日志脱敏未生效（MyBatis DEBUG 泄露明文 + 审计参数未落字段值） | **严重** | **是** → 明文路径已解除 | @Backend | **已关闭**（2026-12-13 复核，`c8657e6` + 镜像重建，运行态明文 0 处）；**审计 `params=` 空值为产品负责人裁决已接受的已知限制**，保留 1 条 `xfail(strict=True)` 作回归防线 |
+| **D-008** | 数字字段接受数字字符串（类型强制宽松），契约严格性待澄清 | 轻微 | 否 | Chief 裁决 → @Backend | **已关闭**（2026-12-13 复核，`1f04003` + 镜像重建）：类型不匹配统一 **400 / 4001**，正例 **200**；残余动作仅为收紧 pytest 宽松断言（未动） |
+| **D-009** | CI 构建参数 / Dockerfile ARG 默认值含明文口令 | 轻微 | 否 | DevOps | **已关闭**（`75c31f1`：构建参数与 ARG 默认值置空，已进 main） |
+| **D-010** | 公开仓库内含明文演示口令 | 轻微 | 否 | Backend（主）+ 各目录属主 | **部分关闭**（2026-12-13 补录）：`d433952` + `be2c87f` + `78e8c88` 已入库（compose 弱默认值置空、README 移除明文演示口令）；**受跟踪文件仍有明文口令残留**，须各属主清理 + 产品负责人决定是否轮换 |
+| **D-011** | 仓库根缺 `.dockerignore`（构建上下文全量送入） | 轻微 | 否 | DevOps | **已关闭**（2026-12-13 补录）：`fdf2efe` 根级 `.dockerignore` 已入库 |
 
-> **未关闭缺陷 3 个**：D-003（严重 · 阻断验收 · 资源级缺口）、D-004（致命 · 阻断验收 · 阻塞点为团队栈测试账号，
-> 现已恢复，待端到端复跑）、D-008（轻微 · 待收紧项）。
+> **未关闭缺陷 2 个**：D-003（严重 · 阻断验收 · **仅**资源级归属部分，角色型已闭环）、D-010（轻微 · 公开面卫生项 · 明文残留待各属主清理）。
 > **D-007** 的明文泄露路径已于 2026-12-06 实测闭环（MyBatis 参数行 0、明文手机号 0 处），
 > 剩余的审计 `params=` 空值属产品负责人裁决**已接受的已知限制**，不再计为待修缺陷，但保留 1 条 `xfail(strict=True)` 作回归防线。
-> **未关闭的阻断验收缺陷 2 个**：D-003（资源级归属部分）、D-004。
-> 累计关闭 4 个（D-001、D-002、D-005、D-006），均由责任方提交修复后**实测回归通过**才置为已关闭；
+> **未关闭的阻断验收缺陷 1 个**：D-003（资源级归属部分，本期按裁决不交付）。
+> 累计关闭 9 个（D-001、D-002、D-004、D-005、D-006、D-007、D-008、D-009、D-011），均由责任方提交修复后**实测回归通过**才置为已关闭；
 > D-003 为**部分关闭** —— 角色型 3002 已在团队栈实测正反对照通过（USER → 403/3002、ADMIN → 200 + 快照），资源级归属按裁决本期不交付。
+> **本台账与看板的一致性由 `tools/check_board_sync.py` 自动校验**（只读；看板行若与本台账或仓库事实不符会报漂移）。
 
 ---
 
@@ -206,7 +215,7 @@ wgs84_to_bd09(-74.0060, 40.7128)   # → (-73.999492, 40.718856)  期望原样�
 |---|---|
 | 严重程度 | 严重 ｜ 阻断验收：**是**（需 Chief 决策） |
 | 责任人 | **Chief 裁决** → 执行方 @Backend |
-| 状态 | **部分关闭**（2026-12-05）—— 角色型 3002 已落地待验证；资源级归属按裁决本期不交付 |
+| 状态 | **部分关闭**（2026-12-13 复核）—— 两件事**分开记账**：① **角色型 3002 已闭环**：`943c7dd` 落地 `@PreAuthorize` + JWT `roles`，`40a8b0a` 补齐运行态 ADMIN/USER 双账号；QA 团队栈实测正反对照：ADMIN 建方案 200 → USER DELETE **403 / 3002「无权访问该资源」** → ADMIN DELETE 200 + 9 字段删除前快照 → 删除后详情 **404 / 2001**；Chief 2026-12-06 20:3x 独立复跑结论一致。② **资源级归属本期不交付**（产品负责人 2026-12-05 裁决第 ④ 条）：冻结的 `locations` 表 9 字段无归属人字段，「用户 B 读用户 A 的方案」在当前表结构下不可实现；落地须给 `locations` 增加归属人字段并走正式契约变更申请、与甲方规格对齐 |
 
 ### 现象
 
@@ -275,7 +284,7 @@ grep -rn "owner\|created_by\|user_id" 04_后端项目/src/main/java/com/xiangmen
 |---|---|
 | 严重程度 | **致命** ｜ 阻断验收：**是** |
 | 责任人 | **@Frontend**（A1）主责，**@Backend**（A2）会签 |
-| 状态 | **待验证**（前端已修并实测通过；**2026-12-07 复测：E2E 默认账号统一为 `admin`/`viewer` 后 `01-login.cy.ts` 5/5 通过**，原「剩余 2 例 pending」已解除；是否关闭由 Chief 决定） |
+| 状态 | **已关闭**（2026-12-13 复核）—— 前端 `LoginView.vue` 已下发 `username`；后端 `943c7dd` 支持 `email` 别名；**E2E `01-login.cy.ts` 5/5 通过**（含 `test_login_request_payload_uses_username_field`、`test_login_valid_credentials_enter_evaluate_page`、`test_login_token_is_stored_in_localstorage`）；**Chief 2026-12-07 按 QA 给出的命令独立复跑**：`01-login` 5/5 + `02-evaluate-flow` 7/7 + `03-plan-compare` 5/5 = **17 tests / 17 passing / 0 failing / 0 pending**。原「环境未就绪（`AUTH_USERS` 未配置测试账号）」阻塞点已解除 |
 
 ### 现象
 
@@ -404,7 +413,7 @@ AssertionError: 登录请求体缺少 username 字段（后端 LoginRequest 要�
 |---|---|
 | 严重程度 | 轻微 ｜ 阻断验收：否 |
 | 责任人 | **@Frontend**（A1） |
-| 状态 | **待验证**（前端已改） |
+| 状态 | **已关闭**（2026-12-13 复核）—— 前端 `types/location.ts:56` `DIMENSION_CODES` 实测为 `traffic → population → rent → competition → visibility`，与冻结契约逐项同序；QA 回归断言 `contract/test_frontend_contract_alignment.py`（顺序断言，非集合断言）随 `3670aef` 落地，实测 2 passed |
 
 ### 现象
 
@@ -460,7 +469,7 @@ export const DIMENSION_CODES = ['traffic', 'population', 'rent', 'competition', 
 |---|---|
 | 严重程度 | 一般 ｜ 阻断验收：否（但阻断「保存方案」这一切片链路环节的操作） |
 | 责任人 | **@Frontend**（A1） |
-| 状态 | **待验证**（前端已修） |
+| 状态 | **已关闭**（2026-12-13 复核）—— 前端修复 `0403b29`（`position: static` 复位层叠上下文，未靠调 z-index 掩盖）；**QA 2026-12-06 团队栈实测** `03-plan-compare.cy.ts` 5 passed / 0 failed；**Chief 2026-12-07 独立复跑** `01-login` 5/5 + `02-evaluate-flow` 7/7 + `03-plan-compare` 5/5 = **17/17 通过**，`test_savePlan_dialog_appears_with_selected_candidate` 与 `test_savePlan_persists_and_appears_in_plans_page` 逐条通过。QA 断言选择器仍为 `.el-dialog__wrapper`（**未**改成 `.el-overlay`） |
 
 ### 现象
 
@@ -496,7 +505,7 @@ export const DIMENSION_CODES = ['traffic', 'population', 'rent', 'competition', 
 |---|---|
 | 严重程度 | **严重** ｜ 阻断验收：**是**（数据安全 / 脱敏 / 审计类） |
 | 责任人 | **@Backend**（A2） |
-| 状态 | **待修** |
+| 状态 | **已关闭**（2026-12-13 复核）—— **明文泄露路径已闭环**：@Backend `c8657e6`（`application-local.yml` 根包 DEBUG → INFO）+ 镜像重建（运行镜像 `sha256:9cb1d5343d88…`）；Chief 2026-12-06 20:1x 复测 `==> Parameters` = **0**、明文手机号 = **0**；QA 同批复测一致（`==>  Parameters:` 行 0、明文 0 处、脱敏串 `138****5678` 2 处），QA 于 `6d43465` 摘除 `test_audit_log_masks_sensitive_parameters` 的 `xfail(strict=True)`。**审计 `params=` 空值**（DTO 无 `toString()`）属产品负责人裁决**已接受的已知限制**，按裁决予以接受并保留 1 条 `xfail(strict=True)` 作回归防线（将来若补 `toString()` 会转 XPASS(strict)，届时必须摘标记） |
 | 登记时间 | 2026-12-05（QA 首次把后端跑起来后实测发现） |
 
 ### 2026-12-06 复测结论（镜像重建生效后，团队栈实测）
@@ -583,7 +592,7 @@ QA 自建 QA 专用后端实例（容器 `qa-backend`）并灌入合成 FIXTURE 
 |---|---|
 | 严重程度 | 轻微 ｜ 阻断验收：否 |
 | 责任人 | **Chief 裁决** → 如需修复则 @Backend |
-| 状态 | **运行态已生效 · QA 真实栈实测闭环（2026-12-07）**：@Backend `1f04003` + 镜像重建（`a4936afefe47`，2026-12-07 11:55）后，团队栈 8080 实测**标量类型不匹配统一 400 / 4001**，正例 200。**剩余动作**：收紧 `integration/test_evaluate_invalid_params.py`（本轮未动，待 Chief 确认） |
+| 状态 | **已关闭**（2026-12-13 复核）—— @Backend `1f04003` 关闭请求体标量强制转换 + 镜像重建（`a4936afefe47`，2026-12-07 11:55，晚于提交 2026-12-06 20:12）；**QA 真实团队栈实测**：标量类型不匹配（`radius_m`/`longitude`/`budget_per_sqm`/`weights` 值传字符串、非数字字符串）**统一 HTTP 400 / 业务码 4001**（`details=请求体格式错误或字段类型不匹配`），**正例 200**，查询串 `@RequestParam` 边界行为不变。**残余动作**（不影响关闭）：收紧 `integration/test_evaluate_invalid_params.py` 的宽松断言 —— 本轮未动，待 Chief 确认 |
 
 ### 2026-12-06 事实记录（团队栈实测，@Backend 落地前）
 
@@ -608,7 +617,7 @@ QA 自建 QA 专用后端实例（容器 `qa-backend`）并灌入合成 FIXTURE 
 > **QA 后续动作（等 @DevOps 重建并部署镜像后执行）**：
 > ① 复测 `radius_m:"500"` / `longitude:"121.4737"` / `budget_per_sqm:"800"` 期望 **400 / 4001**；
 > ② 复测整数形态仍 **200**（正向对照，防误伤）；
-> ③ 通过后收紧 `integration/test_evaluate_invalid_params.py::test_numeric_string_parameters_are_parsed_without_error`
+> ③ 通过后收紧 `integration/test_evaluate_invalid_params.py::test_numeric_string_parameters_are_rejected_with_4001`
 > （改为断言 4xxx + 正向对照），并同步本台账状态。
 > **在部署生效前收紧断言会让整套件对当前运行栈报失败**，故本轮保持原状。
 
@@ -644,8 +653,11 @@ QA 自建 QA 专用后端实例（容器 `qa-backend`）并灌入合成 FIXTURE 
 > **HTTP 500 / code 1000**（日志：`NoResourceFoundException: No static resource api/v1/pois/query`），
 > 按契约错误码分段应为 4xxx。**仅登记观察，未改后端代码**。
 >
-> **剩余动作（待 Chief 确认后执行）**：收紧 `integration/test_evaluate_invalid_params.py::test_numeric_string_parameters_are_parsed_without_error`
-> —— 改为断言「字符串数字 → 400 / 4001」+ 数值类型正向对照 200。本轮按派工范围**未改动该用例**。
+> **剩余动作（2026-12-13 已执行）**：收紧 `integration/test_evaluate_invalid_params.py` 的宽松断言 ——
+> 原 `test_numeric_string_parameters_are_parsed_without_error`（断言「字符串数字被宽松解析且不报错」）
+> 已按闭环口径改为 **`test_numeric_string_parameters_are_rejected_with_4001`**：
+> 数字字符串（`radius_m` / `longitude` / `budget_per_sqm`）→ **400 / 4001**，
+> 并保留**正向对照**（数值类型 → 200，防误伤）。
 
 ### QA 动作口径（Chief 2026-12-06 指示）
 
@@ -653,7 +665,8 @@ QA 自建 QA 专用后端实例（容器 `qa-backend`）并灌入合成 FIXTURE 
   冻结契约未声明该口径，QA 单方面收紧等于单方面改契约；
 - 本条登记为**待收紧项**：@Backend 落地后由 QA 补「字符串数字被拒绝 → 400/4001」集成断言
   + 「数值类型正常」的正向对照；
-- 落地前现有用例 `test_numeric_string_parameters_are_parsed_without_error` 保持原状（只断言不 5xx 且与整数形态一致）。
+- 落地前该用例保持原状（只断言不 5xx 且与整数形态一致）；
+  **落地并实测闭环后（2026-12-13）已收紧为 `test_numeric_string_parameters_are_rejected_with_4001`**（400 / 4001 + 数值类型正向对照）。
 
 ### 实测
 
@@ -680,7 +693,79 @@ QA 自建 QA 专用后端实例（容器 `qa-backend`）并灌入合成 FIXTURE 
 
 ### 对应用例
 
-`integration/test_evaluate_invalid_params.py::test_numeric_string_parameters_are_parsed_without_error`
+`integration/test_evaluate_invalid_params.py::test_numeric_string_parameters_are_rejected_with_4001`
+
+---
+
+## D-009 · CI 构建参数 / Dockerfile ARG 默认值含明文口令
+
+| 项 | 内容 |
+|---|---|
+| 严重程度 | 轻微 ｜ 阻断验收：否（公开面卫生项） |
+| 责任人 | **@DevOps** |
+| 状态 | **已关闭**（2026-12-13 补录） |
+
+### 事实
+
+- 修复已入库：DevOps `75c31f1`（2026-12-06 19:26:55）—— `ci.yml:504` / `:568` 两处构建参数与
+  Dockerfile `ARG` 默认值均置空，已进 main。
+
+### 验证
+
+```bash
+cd <仓库根>
+git show --stat 75c31f1
+```
+
+---
+
+## D-010 · 公开仓库内含明文演示口令
+
+| 项 | 内容 |
+|---|---|
+| 严重程度 | 轻微 ｜ 阻断验收：否（公开面卫生项） |
+| 责任人 | **@Backend**（主）+ **各目录属主**（清理各自目录内的残留） |
+| 状态 | **部分关闭**（2026-12-13 复核） |
+
+### 事实
+
+- **整改已入库**：DevOps `d433952`（compose 弱口令/密钥默认值改空占位、真值走 `.env`）+ `be2c87f`（demo-runbook 移除明文弱口令）+ `78e8c88`（后端 README 移除明文演示口令）→ 看板「三·一」缺陷表该行仍写「🔴 待处理」，属**看板未同步**（见 `tools/check_board_sync.py` 漂移报告）。
+- **残留仍在**：受跟踪文件中仍存在明文演示口令（历史存量）。其中**本目录（`07_测试与质量/`）的残留已于 2026-12-13 由 QA 清理**：口令一律改为环境变量占位（`$AISS_TEST_PASSWORD` / `$AISS_TEST_ADMIN_PASSWORD` 等），不再内置任何明文。
+- 运行态 `AUTH_USERS` 仍只有 `admin` / `viewer`（`40a8b0a` 注入 `.env`，`.env` 本身不被 git 跟踪）——**按站会裁决不把 `qa_tester` 系列配进去**（其默认口令是公开仓库明文）。
+
+### 待裁决（③ 类，需产品负责人）
+
+- 已公开的明文口令是否**轮换**（轮换需同步更新 `.env` 与 `AUTH_USERS` 哈希）；
+- 是否授权对**公开仓库历史**做净化（属历史改写，QA 无权执行）。
+
+### 对应用例 / 门禁
+
+- 增量口令扫描：CI 同步任务（`sch_c3a9b10d430a`）在推 develop 前对**增量**做口令检查；发布前仍须做**全历史**扫描。
+- `tools/check_board_sync.py` 只校验台账与看板的口径一致性，**不**承担口令扫描职责。
+
+---
+
+## D-011 · 仓库根缺 `.dockerignore`
+
+| 项 | 内容 |
+|---|---|
+| 严重程度 | 轻微 ｜ 阻断验收：否 |
+| 责任人 | **@DevOps** |
+| 状态 | **已关闭**（2026-12-13 复核） |
+
+### 事实
+
+- 修复已入库：DevOps `fdf2efe`「chore(infra): 新增仓库根 `.dockerignore` 构建上下文裁剪（由 Chief 授权、DevOps 代写落盘）」。
+- 排除项：`.git`、`**/node_modules`、`**/target`、`**/dist`、`**/__pycache__`、`**/.venv`、`**/.env`（**保留 `.env.example`**）、`05_AI模型项目/models/artifacts`（**保留 `models/` 本身**）、`**/*.docx` / `**/*.pdf` / `**/*.xlsx`；与三份 `<Dockerfile>.dockerignore` 不冲突。
+- 看板「三·一」缺陷表该行仍写「🔴 待处理」→ 属**看板未同步**（见 `tools/check_board_sync.py` 漂移报告）。
+
+### 验证
+
+```bash
+cd <仓库根>
+git ls-files .dockerignore          # 期望：.dockerignore（根级，已入库）
+git show --stat fdf2efe             # 期望：新增根 .dockerignore
+```
 
 ---
 

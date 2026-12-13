@@ -54,43 +54,47 @@ def test_evaluate_invalid_params_returns_frozen_envelope(backend_client, auth_he
     assert body["data"] is None, "失败响应的 data 应为 null"
 
 
-def test_numeric_string_parameters_are_parsed_without_error(backend_client, auth_headers) -> None:
-    """断言：数字字段传**数字字符串**时不产生 5xx，且与整数形态结果一致。
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("radius_m", "500"),
+        ("longitude", "121.4737"),
+        ("budget_per_sqm", "800"),
+    ],
+)
+def test_numeric_string_parameters_are_rejected_with_4001(
+    backend_client, auth_headers, field: str, value: str
+) -> None:
+    """断言：标量字段传**数字字符串**时统一返回 **400 / 4001**（缺陷 D-008 闭环口径）。
 
-    **契约严格性待澄清项（缺陷 D-008）**：实测后端按 Jackson 默认的宽松强制
-    把 ``radius_m="500"`` 解析为 500 并返回 200（非 4xxx）；
-    而 ``longitude="abc"`` 这类**非数字**字符串会被正确拒绝为 400 / 4001。
+    **口径变更留痕**：本用例原名 ``test_numeric_string_parameters_are_parsed_without_error``，
+    断言的是「数字字符串被宽松解析为数字且不报错」。那是 **D-008 落地前**的实测行为 ——
+    @Backend ``1f04003`` 关闭 Jackson 标量强制转换后（``CoercionInputShape.String`` → ``Fail``），
+    该行为已**不复存在**，故按台账登记的「待收紧项」改为严格断言。
 
-    冻结契约只声明了字段类型，**未声明**「类型不匹配必须 4xxx」，
-    因此本用例断言的是**安全且确定**的性质（不 5xx、结果一致），
-    并把「是否要求严格类型」作为契约澄清项上报 Chief（见 ``docs/defect-log.md`` D-008）。
-    若 Chief 裁决要求严格类型，本用例需改为断言 4xxx。
+    同时保留**正向对照**：同一字段用数值类型提交必须 200（防止把正常请求一并拦掉）。
 
     Args:
         backend_client: 后端客户端。
         auth_headers: 鉴权头。
+        field: 被改成字符串形态的字段名。
+        value: 字符串形态的值。
     """
-    numeric_string = backend_client.post(
-        EVALUATE_PATH,
-        json=evaluate_request(radius_m="500"),
-        headers=auth_headers,
+    payload = evaluate_request(**{field: value})
+    response = backend_client.post(EVALUATE_PATH, json=payload, headers=auth_headers)
+
+    assert response.status_code == 400, (
+        f"{field} 传数字字符串应返回 HTTP 400，实为 {response.status_code}：{response.text[:300]}"
     )
-    integer_form = backend_client.post(
-        EVALUATE_PATH, json=evaluate_request(radius_m=500), headers=auth_headers
+    body = response.json()
+    assert body["code"] == 4001, f"业务码应为 4001，实为 {body.get('code')}：{body}"
+    assert body.get("data") is None, f"失败响应的 data 应为 null：{body}"
+
+    # 正向对照：数值类型必须仍然可用（防误伤）
+    ok = backend_client.post(EVALUATE_PATH, json=evaluate_request(), headers=auth_headers)
+    assert ok.status_code == 200, (
+        f"数值类型请求被误伤，HTTP {ok.status_code}：{ok.text[:300]}"
     )
-    assert numeric_string.status_code < 500, (
-        f"数字字符串形态不得触发服务端错误，HTTP {numeric_string.status_code}："
-        f"{numeric_string.text[:300]}"
-    )
-    assert numeric_string.status_code == integer_form.status_code, (
-        f"数字字符串与整数形态的状态码不一致："
-        f"{numeric_string.status_code} vs {integer_form.status_code}"
-    )
-    if numeric_string.status_code == 200:
-        assert (
-            numeric_string.json()["data"]["candidates"]
-            == integer_form.json()["data"]["candidates"]
-        ), "数字字符串与整数形态的候选点位不一致（解析行为有差异）"
 
 
 def test_evaluate_malformed_json_returns_4xxx(backend_client, auth_headers) -> None:

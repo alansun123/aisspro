@@ -73,18 +73,18 @@ cd 07_测试与质量/e2e
 
 # A 组（只读，可对任意后端）—— 交付后正式执行
 CYPRESS_BASE_URL=http://localhost:5173 \
-AISS_TEST_USER=admin AISS_TEST_PASSWORD="Aisspro@2026" \
+AISS_TEST_USER=admin AISS_TEST_PASSWORD="$AISS_TEST_PASSWORD" \
 npx cypress run --spec "cypress/e2e/04-narrow-viewport.cy.ts"
 
 # 建议项 S1（触控目标）
 CYPRESS_BASE_URL=http://localhost:5173 \
-AISS_TEST_USER=admin AISS_TEST_PASSWORD="Aisspro@2026" \
+AISS_TEST_USER=admin AISS_TEST_PASSWORD="$AISS_TEST_PASSWORD" \
 CYPRESS_strictTouchTarget=true \
 npx cypress run --spec "cypress/e2e/04-narrow-viewport.cy.ts"
 
 # B 组（写库）—— 后端必须连 QA 专用库，禁止对开发库 aisspro 执行；保存方案须 ADMIN 账号
 CYPRESS_BASE_URL=<指向 QA 专用后端的前端> \
-AISS_TEST_USER=admin AISS_TEST_PASSWORD="Aisspro@2026" \
+AISS_TEST_USER=admin AISS_TEST_PASSWORD="$AISS_TEST_PASSWORD" \
 CYPRESS_allowWrite=true \
 npx cypress run --spec "cypress/e2e/04-narrow-viewport.cy.ts"
 ```

@@ -51,7 +51,7 @@
 cd 07_测试与质量
 # 指向 QA 专用后端（连 QA 专用库，非开发库），测试账号须已在 AUTH_USERS 中配置
 AISS_BASE_URL=http://127.0.0.1:18081 \
-AISS_TEST_USER=viewer AISS_TEST_PASSWORD=Viewer@2026 \
+AISS_TEST_USER=viewer AISS_TEST_PASSWORD="$AISS_TEST_PASSWORD" \
 AISS_BACKEND_DB_NAME=aisspro_qa_api \
 AISS_RATE_LIMIT_MAX_REQUESTS=200 \
 python3 -m pytest -m perf -q          # 产出 reports/performance/*.json

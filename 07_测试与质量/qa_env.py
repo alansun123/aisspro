@@ -17,11 +17,11 @@
 ``AISS_DB_USER``                  *自动发现*                  数据库用户（Docker 探测 → ``.env`` → ``postgres``）
 ``AISS_DB_PASSWORD``              *自动发现*                  数据库口令（**无内置兜底**，见下方说明）
 ``AISS_TEST_USER``                ``qa_tester``               主测试账号
-``AISS_TEST_PASSWORD``            ``Qa@Test2026``             主测试账号口令
+``AISS_TEST_PASSWORD``            （空，必填）                主测试账号口令 —— **只从环境变量读，仓库内不存明文**
 ``AISS_TEST_USER_2``              ``qa_tester_b``             第二账号（越权 / 限流隔离）
-``AISS_TEST_PASSWORD_2``          ``Qa@Test2026b``            第二账号口令
+``AISS_TEST_PASSWORD_2``          （空，必填）                第二账号口令 —— 同上
 ``AISS_TEST_ADMIN_USER``          ``qa_admin``                ADMIN 角色测试账号（D-003 角色鉴权）
-``AISS_TEST_ADMIN_PASSWORD``      ``Qa@Test2026a``            ADMIN 账号口令
+``AISS_TEST_ADMIN_PASSWORD``      （空，必填）                ADMIN 账号口令 —— 同上
 ``AISS_JWT_SECRET``               本地测试专用密钥             HS256 签名密钥（≥32 字节）
 ``AISS_FLYWAY_IMAGE``             ``flyway/flyway:10-alpine`` 隔离库迁移镜像
 ``AISS_POSTGIS_CONTAINER``        *自动发现*                  本机 PostGIS 容器名
@@ -39,8 +39,12 @@
 > **口令无内置兜底（D-010 整改后）**：2026-12-06 @DevOps 将 compose 中的弱口令默认值改为
 > **空占位**，真值只存于 ``08_基础设施/docker/.env``；同时 ``POSTGRES_PASSWORD`` 已轮换且**不回滚**。
 > 因此 ``DB_PASSWORD`` 的优先级为 **显式环境变量 > Docker 自动发现 > ``.env`` 文件 > 空串**，
-> **不再内置 ``dev_only_change_me`` 之类兜底值** —— 空串会让连接显式失败，
+> **不再内置任何口令兜底值** —— 空串会让连接显式失败，
 > 优于用一个已失效的旧口令把问题掩盖成「环境未就绪」。
+>
+> **测试账号口令同理**：``TEST_PASSWORD`` / ``SECOND_PASSWORD`` / ``ADMIN_PASSWORD``
+> 一律**只从环境变量读**（仓库内不留明文，见 D-010）；未提供时为空串，
+> 相关用例按「环境未就绪」跳过（skip），不记成产品缺陷。
 """
 
 from __future__ import annotations
@@ -197,14 +201,16 @@ DB_PASSWORD = os.environ.get(
 # 测试账号
 # ---------------------------------------------------------------------------
 TEST_USERNAME = os.environ.get("AISS_TEST_USER", "qa_tester")
-TEST_PASSWORD = os.environ.get("AISS_TEST_PASSWORD", "Qa@Test2026")
+#: 测试口令 —— **只从环境变量读，仓库内不存明文**（D-010）；未提供为空串 → 相关用例 skip
+TEST_PASSWORD = os.environ.get("AISS_TEST_PASSWORD", "")
 SECOND_USERNAME = os.environ.get("AISS_TEST_USER_2", "qa_tester_b")
-SECOND_PASSWORD = os.environ.get("AISS_TEST_PASSWORD_2", "Qa@Test2026b")
+SECOND_PASSWORD = os.environ.get("AISS_TEST_PASSWORD_2", "")
 #: ADMIN 角色测试账号 —— D-003 裁决方案 B（JWT 角色声明 + @PreAuthorize）落地后，
 #: ``DELETE /api/v1/locations/{id}`` 仅 ADMIN 可用，角色型 3002 断言需要该账号。
 #: 后端启动时须在 ``AUTH_USERS`` 中为该账号标注 ``:ADMIN``，否则相关用例跳过。
 ADMIN_USERNAME = os.environ.get("AISS_TEST_ADMIN_USER", "qa_admin")
-ADMIN_PASSWORD = os.environ.get("AISS_TEST_ADMIN_PASSWORD", "Qa@Test2026a")
+#: ADMIN 账号口令 —— **只从环境变量读**（D-010）；未提供为空串 → 相关用例 skip
+ADMIN_PASSWORD = os.environ.get("AISS_TEST_ADMIN_PASSWORD", "")
 JWT_SECRET = os.environ.get(
     "AISS_JWT_SECRET", "aisspro-qa-local-only-test-secret-key-0123456789"
 )

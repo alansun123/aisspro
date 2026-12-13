@@ -24,7 +24,7 @@ BASE_URL = os.environ.get("AISS_BASE_URL", "http://localhost:8080")
 
 #: 测试账号（由运行手册注入后端 AUTH_USERS）
 TEST_USERNAME = os.environ.get("AISS_TEST_USER", "qa_tester")
-TEST_PASSWORD = os.environ.get("AISS_TEST_PASSWORD", "Qa@Test2026")
+TEST_PASSWORD = os.environ.get("AISS_TEST_PASSWORD", "")
 
 #: 评估半径轮转集合（覆盖 500m / 1km / 3km）
 RADII = (500, 1000, 3000)

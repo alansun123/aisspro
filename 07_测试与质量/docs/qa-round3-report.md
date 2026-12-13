@@ -186,4 +186,4 @@ AUDIT action=LOCATION_SAVE ... params=...SaveLocationRequest@60030a70 durationMs
 | **D-004** | **已实测通过**：E2E `test_login_request_payload_uses_username_field` 上轮**失败** → 本轮**通过**（整体 2 passed/3 failed → 3 passed/2 failed），QA 抓到的请求体键集与你一致（`["username","password"]`）。剩余 2 例失败是后端 8080 未运行导致登录拿不到 token，与前端无关 |
 | **D-005** | 已核对 `DIMENSION_CODES` 顺序与冻结契约逐项一致；`dimension-order.spec.ts` 已纳入 QA 追溯矩阵对齐断言 |
 | **端点信息更正** | A1 的第 5 条**已过期**：GET /api/v1/locations 与 DELETE /api/v1/locations/{id} **@Backend 已实现**（`943c7dd feat(backend): D-003 角色鉴权 + 方案列表/删除端点（D-004 登录别名）`）。QA 已补 11 条集成用例并**实测通过** |
-| **可直接用的后端实例** | `http://localhost:18081`，账号 admin / Aisspro@2026（ADMIN）、viewer / Viewer@2026（USER）；只需 `VITE_API_TARGET=http://localhost:18081`（前端走 Vite 代理）即可补跑 `03-plan-compare` 列表用例，**无需改前端源码**。注：该实例限流已放宽到 6000/分钟，专供压测；E2E 需前端指向 18081，这一步在 A1 目录，按规约由 A1 自行调整 |
+| **可直接用的后端实例** | `http://localhost:18081`，账号 `admin`(ADMIN) / `viewer`(USER)，口令由环境变量 `AISS_TEST_PASSWORD` / `AISS_TEST_ADMIN_PASSWORD` 提供（仓库内不存明文）；只需 `VITE_API_TARGET=http://localhost:18081`（前端走 Vite 代理）即可补跑 `03-plan-compare` 列表用例，**无需改前端源码**。注：该实例限流已放宽到 6000/分钟，专供压测；E2E 需前端指向 18081，这一步在 A1 目录，按规约由 A1 自行调整 |

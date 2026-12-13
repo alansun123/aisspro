@@ -24,7 +24,7 @@ def _b64url(data: bytes) -> str:
     return base64.urlsafe_b64encode(data).rstrip(b"=").decode("ascii")
 
 
-def login_payload(username: str = "qa_tester", password: str = "Qa@Test2026") -> Dict[str, str]:
+def login_payload(username: str = "qa_tester", password: str = "") -> Dict[str, str]:
     """登录请求体。"""
     return {"username": username, "password": password}
 

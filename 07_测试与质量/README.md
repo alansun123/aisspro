@@ -41,6 +41,7 @@
 | 11 | 验收追溯矩阵（机器可读） | [`docs/traceability.json`](docs/traceability.json) | — |
 | 12 | 覆盖率实测工具 | [`tools/measure_coverage.py`](tools/measure_coverage.py) | — |
 | 13 | 覆盖基座（pytest 配置 / 夹具 / 工厂） | [`conftest.py`](conftest.py) · [`factories/`](factories/) · [`qa_env.py`](qa_env.py) · [`pytest.ini`](pytest.ini) | — |
+| 14 | 台账漂移校验（看板 × 台账 × 仓库实际） | [`tools/check_board_sync.py`](tools/check_board_sync.py) | B-001 |
 
 ---
 
@@ -220,7 +221,7 @@ cd e2e && npm install && npx cypress run
 | `AISS_DB_NAME` / `AISS_DB_USER` / `AISS_DB_PASSWORD` | `aisspro_qa_test` / 自动发现 / 自动发现 | **隔离测试库**（QA 自建，与开发库 `aisspro` 分离） |
 | `AISS_JWT_SECRET` | 测试专用密钥（≥32 字节） | 仅本地测试使用 |
 | `AISS_TEST_USER` / `AISS_TEST_PASSWORD` | 测试账号 | 登录集成测试 |
-| `AISS_TEST_ADMIN_USER` / `AISS_TEST_ADMIN_PASSWORD` | `qa_admin` / `Qa@Test2026a` | **ADMIN 角色**账号（D-003 角色鉴权、删除接口用例） |
+| `AISS_TEST_ADMIN_USER` / `AISS_TEST_ADMIN_PASSWORD` | `qa_admin` / （空，必填） | **ADMIN 角色**账号（D-003 角色鉴权、删除接口用例）；**口令只从环境变量读，仓库内不留明文**（D-010） |
 
 > **数据库参数自动发现**：PostGIS 容器由 @DataEngineer 维护，**容器名与宿主端口会随重建而变化**
 > （实测出现过 `aisspro-postgis` @ 55432 → `aisspro-postgis-1` @ 5432 → 临时 `aisspro-data-test-postgis` @ 55433）。
@@ -246,6 +247,7 @@ cd e2e && npm install && npx cypress run
 | A/B 测试实测结果 | `reports/ab/ab_report.md` · `ab_report.json` | `ab/run_ab_test.py` |
 | 用例执行摘要 | `reports/execution-summary.md` | 每次执行后落盘 |
 | 缺陷台账 | `docs/defect-log.md` | 发现缺陷即时登记 |
+| 台账漂移校验报告 | 终端输出（不入库） | `python3 tools/check_board_sync.py`（只读脚本；漂移 N>0 时退出码 1） |
 | 性能结果 | `reports/performance/` | `pytest -m perf` 产出 JSON（摘要见 `reports/performance/summary.md`） |
 
 **所有数字必须来自实际执行输出**；未执行的项在报告中写明「待环境就绪后执行」，不填占位数值。
