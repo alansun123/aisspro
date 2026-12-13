@@ -128,6 +128,13 @@ get_env() { grep -E "^$1=" "$ENV_FILE" | head -1 | cut -d= -f2- \
 #    直接喂 --env-file 必须先还原，否则登录全 401（见上文凭据口径第 4 条）。
 AUTH_LINE=$(get_env AUTH_USERS | sed -e 's/\$\$/\$/g')
 
+# 第二账号（`security/test_rate_limit.py` 的「限流主体隔离」用例需要）：
+# 本机两个测试账号口令相同（AISS_TEST_PASSWORD_2 == AISS_TEST_PASSWORD），
+# 故复用 viewer 的 BCrypt 哈希追加 viewer2 —— **不新增任何凭据材料**。
+# 若两个账号口令不同，则不能用此法，须另行生成哈希（严禁硬编码）。
+VIEWER_HASH=$(printf '%s' "$AUTH_LINE" | tr ',' '\n' | awk -F: '$1=="viewer"{print $2}')
+[ -n "$VIEWER_HASH" ] && AUTH_LINE="$AUTH_LINE,viewer2:${VIEWER_HASH}:USER"
+
 cat > /tmp/aisspro-qa-backend.env <<EOF
 SPRING_PROFILES_ACTIVE=local
 AUTH_USERS=$AUTH_LINE
@@ -138,6 +145,7 @@ POSTGRES_DB=aisspro_qa_api
 POSTGRES_USER=$(get_env POSTGRES_USER)
 POSTGRES_PASSWORD=$(get_env POSTGRES_PASSWORD)
 AI_SERVICE_URL=http://ai-service:8000
+AI_SERVICE_TIMEOUT_SECONDS=30
 RATE_LIMIT_REQUESTS_PER_MINUTE=6000
 EOF
 chmod 600 /tmp/aisspro-qa-backend.env
@@ -186,9 +194,10 @@ python3 -m pytest integration/ contract/ security/ regression/ -q
 >
 > **第二账号**：`security/test_rate_limit.py` 的「限流主体隔离」用例需要第二个账号
 > （`.qa-local-backend.env` 的 `AISS_TEST_USER_2` / `AISS_TEST_PASSWORD_2`）。
-> `.env` 的 `AUTH_USERS` 默认只有 `admin` / `viewer` 两个账号，
-> 需在 QA 实例的 `AUTH_USERS` 中**追加** `viewer2:<hash>:USER`，
-> 哈希可复用 `viewer` 的（两个账号口令相同时），**不新增任何凭据材料**。
+> `.env` 的 `AUTH_USERS` 默认只有 `admin` / `viewer` 两个账号 —— 上面步骤 2 已用
+> **viewer 的哈希**追加 `viewer2:<hash>:USER`（本机两个测试账号口令相同），
+> **不新增任何凭据材料**；不追加时该用例会 skip（不是失败）。
+> 若两个测试账号口令不同，则不能复用哈希，须另行生成（**严禁硬编码**）。
 >
 > **审计日志运行时断言**还需 `AISS_BACKEND_LOG_FILE` 指向后端日志
 > （`docker logs -f qa-backend > /tmp/aisspro-qa-backend.log 2>&1 &`）。
