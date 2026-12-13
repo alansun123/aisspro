@@ -51,44 +51,47 @@
 
 | 指标 | 实测值 | 说明 |
 |---|---|---|
-| 用例总数 | **272** | pytest 收集（Cypress 另计：6 个规格文件 / 46 个用例） |
-| 通过（passed） | **249** | 2026-12-13 16:3x 对**唯一在线的团队栈 8080**（共享开发库 `aisspro`，默认限流 120/分钟）全量实测；AI 服务在线，**数据库断言真实执行** |
-| 跳过（skipped） | **13** | 两类：①**配置互斥 8**（AI 降级 2、第二测试账号 3、审计日志文件 3 —— 环境未就绪/配置互斥）；②**限流污染 5**（共享栈 120/分钟触发 429 → 夹具判「接口不可用」而 skip） |
-| 预期失败（xfailed） | **0** | 3 条 xfail 用例本轮在**夹具层先 skip**（第二测试账号 / 审计日志文件未就绪），未进入 xfail 计数 |
-| 失败（failed） | **10** | **全部为共享栈限流污染（429 / 3003）**：回归 7 条 + 性能 3 条；原始断言形如 `AssertionError: {"code":3003,…,"details":"每分钟最多 120 次请求…"}`。**非产品缺陷** —— 在 QA 专用实例（18081，限流 6000）下同批用例的历史基线为 **263 passed / 4 skipped / 3 xfailed / 0 failed**（270 条，2026-12-06） |
+| 用例总数 | **272** | pytest 收集（Cypress 另计：7 个规格文件 / 38 条 `it(` 用例） |
+| 通过（passed） | **265** | 2026-12-13 21:5x 对 **QA 专用实例 18081** 全量实测（独立库 `aisspro_qa_api`、限流放宽 6000/分钟、已灌入合成 FIXTURE 1500 POI；AI 服务在线，**数据库断言真实执行**） |
+| 跳过（skipped） | **4** | 全部为**配置互斥**（主实例是「放宽限流 + AI 正常」，这两类用例在主实例上必然不触发）：AI 降级后端侧 2 条 + 限流触发 2 条 |
+| 预期失败（xfailed） | **3** | D-003 资源级归属 2 条（产品负责人裁决「本期不交付」）+ D-007 审计 `params=` 1 条（裁决**已接受的已知限制**，strict 标记） |
+| 失败（failed） | **0** | **本轮 0 failed**。上一版报告里的「failed 10」来自 2026-12-13 16:3x 那轮 —— 当时 QA 实例已下线、全量只能指向共享栈 8080，10 条**全部是 429/3003 限流污染**（非产品缺陷），已按本轮真实实测替换 |
 | 验收用例覆盖率 | **100.0%**（96/96） | 合同「测试用例覆盖率 100%」口径；本轮由 **89 → 96**，新增 7 条 = `AC-23`（F-003 权重向导 4 条）+ `AC-24`（F-002 多点位对比与 CSV 导出 3 条） |
 | 评审问题覆盖率 | **100.0%**（25/25） | 分母**保持 25 不变** —— 评审 15 项是**冻结集合**（看板评审问题跟踪表）；F-002 / F-003 属**用户故事 / Backlog**（US-005 / US-003），写入 `acceptance_paths` 而**不**进 `review_issues` |
 | 契约字段覆盖率 | **100.0%**（79/79） | 冻结契约逐字段断言 |
 
-> **本轮口径（2026-12-13 16:3x）**：QA 专用实例（18081–18083）已下线且**本轮不重建**（性能基线重建由 Chief 另派），
-> 因此全量执行只能指向**唯一在线的团队栈 8080**（共享开发库 `aisspro`，默认限流 120/分钟）——
-> 这直接造成上表 **10 failed + 5 skipped 属限流污染**。
-> 复现命令：`cd 07_测试与质量 && source .qa-local-backend.env && AISS_BASE_URL=http://localhost:8080 python3 tools/measure_coverage.py`
+> **本轮口径（2026-12-13 21:5x）**：QA 专用实例已按 `docs/runbook.md` 1.4.1 **重建**，三个实例并存且**全部绑 `127.0.0.1`**：
+>
+> | 端口 | 容器名 | 限流 | 用途 |
+> |---|---|---|---|
+> | 18081 | `qa-backend` | 6000/分钟（放宽） | **主套件全量 + 压测**（独立库 `aisspro_qa_api`） |
+> | 18082 | `qa-backend-degraded` | 6000/分钟 | AI 降级后端侧用例（后端 AI 指向故障地址） |
+> | 18083 | `qa-backend-rl` | **默认 120/分钟** | `security/test_rate_limit.py` |
+>
+> **端口未外露实测**：`docker ps --format '{{.Names}}\t{{.Ports}}'` → `127.0.0.1:18081->8080/tcp`；
+> `lsof -nP -iTCP:18081 -sTCP:LISTEN` → 仅 `127.0.0.1`（18082 / 18083 同）。
+>
+> 复现命令：`cd 07_测试与质量 && set -a && . ./.qa-local-backend.env && set +a && python3 -m pytest -q && python3 tools/measure_coverage.py`
+>
+> **上一版报告的「failed 10」作废说明（2026-12-13 16:3x 那轮）**：该轮 QA 实例 18081–18083 已下线，
+> 全量只能指向**共享栈 8080**（默认限流 120/分钟），10 条 failed **全部是 429/3003 限流污染**，
+> 另 5 条 skip 同因 —— **不是产品缺陷**；本轮重建实例后同一批用例 **failed = 0**。
 >
 > **三个覆盖率数字与运行环境无关**：`tools/measure_coverage.py` 的判定口径是
 > 「用例是否真实存在且被 pytest 收集」与「契约字段是否在测试源码中被断言」，
 > **不看运行时的 passed / failed** —— 因此环境受限只影响「用例执行统计」，三个覆盖率仍为满覆盖。
 >
-> **13 条 skip 的明细与来源（可复核）**
+> **4 条 skip 的明细与来源（可复核）**
 >
-> | # | 用例 | 跳过原因（pytest 原文） | 类别 |
-> |---|---|---|---|
-> | 1 | `integration/test_evaluate_ai_degradation.py:138` | 未配置 `AISS_BACKEND_DEGRADED_AI_URL` | 配置互斥 |
-> | 2 | `integration/test_evaluate_ai_degradation.py:168` | 同上 | 配置互斥 |
-> | 3 | `integration/test_evaluate_authorization.py:154` | 第二个测试账号不可用（HTTP 401） | 配置互斥 |
-> | 4 | `security/test_access_control.py:149` | 第二个测试账号不可用 | 配置互斥 |
-> | 5 | `security/test_audit_log.py:105` | 审计日志文件不存在（`/tmp/aisspro-qa-backend.log`） | 配置互斥 |
-> | 6 | `security/test_audit_log.py:137` | 同上 | 配置互斥 |
-> | 7 | `security/test_audit_log.py:183` | 同上 | 配置互斥 |
-> | 8 | `security/test_rate_limit.py:115` | 第二个测试账号不可用，无法验证限流主体隔离 | 配置互斥 |
-> | 9 | `security/test_sql_injection.py:192` | 方案保存接口不可用（HTTP 429） | **限流污染** |
-> | 10 | `security/test_xss.py:110` | 方案保存接口不可用（HTTP 429） | **限流污染** |
-> | 11 | `security/test_xss.py:161` | 方案保存接口不可用（HTTP 429） | **限流污染** |
-> | 12 | `performance/test_performance_sla.py:349` | POI 查询接口不可用（HTTP 429） | **限流污染** |
-> | 13 | `performance/test_performance_sla.py:404` | 评估接口不可用（HTTP 429） | **限流污染** |
+> | # | 用例 | 跳过原因（pytest 原文） | 类别 | 分实例单独实测 |
+> |---|---|---|---|---|
+> | 1 | `integration/test_evaluate_ai_degradation.py:138` | 未配置 `AISS_BACKEND_DEGRADED_AI_URL` | 配置互斥 | **AI 降级 4 passed @18082** |
+> | 2 | `integration/test_evaluate_ai_degradation.py:168` | 同上 | 配置互斥 | 同上 |
+> | 3 | `security/test_rate_limit.py:63` | 200 次请求未触发限流（阈值高于该值） | 配置互斥 | **限流 4 passed @18083** |
+> | 4 | `security/test_rate_limit.py:96` | 未触发限流 | 配置互斥 | 同上 |
 >
-> **结论**：13 条 skip 中 **8 条属配置互斥**（AI 降级 / 第二账号 / 审计日志文件 —— 需专用实例或环境变量），
-> **5 条属共享栈限流污染**；**无一条是产品缺陷**。8 条配置互斥项在 QA 专用实例下历史实测均已单独跑通。
+> **结论**：4 条 skip **全部为配置互斥**，**无一条是产品缺陷**；这 4 条已分实例单独实测通过
+> （AI 降级 4 passed @18082、限流 4 passed @18083），无需改写任何断言。
 
 **A/B 实测（Track 1，合成数据 · **Linux 权威口径**重跑）**：规则基线 MAE **7.6899** vs 模型基线 MAE **3.0237**，
 ΔMAE **−4.6663**，Bootstrap 95% CI [−5.0692, −4.2827]（不含 0），Wilcoxon p < 0.001；
@@ -159,21 +162,24 @@ D-007（`c8657e6` + 镜像重建，运行态明文 0 处）、D-008（`1f04003` 
 D-009（`75c31f1`）、D-011（`fdf2efe` 根级 `.dockerignore`）。
 详见 `docs/defect-log.md`；台账与看板的口径一致性由 `tools/check_board_sync.py` 自动校验（只读，漂移 N>0 退出码 1）。
 
-> **环境状态说明（2026-12-13 16:3x 实测）**：
+> **环境状态说明（2026-12-13 21:5x 实测）**：
 > 团队栈账号可用（`admin`=ADMIN / `viewer`=USER，登录 200 且 JWT `roles` 声明正确）；
-> **QA 专用后端实例（18081 / 18082 / 18083）已下线**，本轮**不重建**（性能基线重建由 Chief 另派），
-> 因此全量执行指向唯一在线的团队栈 **8080**（共享开发库 `aisspro`，默认限流 120/分钟）。
-> 本轮实测：**272 条 → 249 passed / 13 skipped / 0 xfailed / 10 failed**；
-> 10 条 failed **全部为限流污染（429/3003）**，5 条 skip 同因。
-> 在 QA 专用实例（18081，限流 6000）下的**历史基线**为 **263 passed / 4 skipped / 3 xfailed / 0 failed**（270 条，2026-12-06），
-> 4 条 skip 均为配置互斥并已分实例单独实测通过（AI 降级 4 passed @18082、限流 4 passed @18083）。
-> 详见上表「13 条 skip 的明细与来源」。
+> **QA 专用后端实例已按 runbook 1.4.1 重建**（18081 / 18082 / 18083，**全部绑 `127.0.0.1`**，
+> 独立库 `aisspro_qa_api`，已灌入合成 FIXTURE 1500 POI）。
+> 本轮实测：**272 条 → 265 passed / 4 skipped / 3 xfailed / 0 failed**；
+> 4 条 skip 全部为**配置互斥**（AI 降级 2 + 限流 2），已分实例单独实测通过
+> （AI 降级 4 passed @18082、限流 4 passed @18083）；**无产品缺陷**。
+> 详见上表「4 条 skip 的明细与来源」。
 >
-> **历史留痕（不再作为当前口径）**：此前记录过「账号未配置 → 142 条鉴权用例 skip（122 passed / 148 skipped）」
+> **历史留痕（不再作为当前口径）**：2026-12-13 16:3x 那轮因 QA 实例下线、全量指向共享栈 8080，
+> 曾出现「249 passed / 13 skipped / 0 xfailed / 10 failed」，其中 **10 failed 全部是 429/3003 限流污染**
+> —— **不是产品缺陷**，已由本轮重建实例后的真实实测（failed = 0）取代。
+> 更早记录的「账号未配置 → 142 条鉴权用例 skip（122 passed / 148 skipped）」
 > 与「齐备窗口 262 passed / 4 skipped / 4 xfailed」两档数字，均已被本轮实测取代；
 > 其中「严格 xfail 标记现为 2 条」的说法**有误** —— 代码中实际为 4 处标记
 > （`security/test_access_control.py:115`、`security/test_audit_log.py:124` 与 `:163`、
-> `integration/test_evaluate_authorization.py:127`）；2026-12-06 摘除 D-007 明文路径的标记后为 **3 处**。
+> `integration/test_evaluate_authorization.py:127`）；2026-12-06 摘除 D-007 明文路径的标记后为 **3 处**
+> （与本轮实测 xfailed = 3 一致）。
 
 ---
 

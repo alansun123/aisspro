@@ -89,6 +89,19 @@ docker run --rm -v "$PWD/../04_后端项目:/w" -w /w maven:3.9-eclipse-temurin-
 >    `127.0.0.1:5432`，此时容器内经 `host.docker.internal` 访问不到（实测健康检查 5s 超时）。
 >    QA 后端容器一律 **接入 compose 网络 `aisspro-net`**，用服务别名 `POSTGRES_HOST=postgis`，
 >    与团队后端同一条路径，不受宿主端口绑定影响。
+>
+> 3. **端口必须绑 `127.0.0.1`**。`-p 18081:8080` 等价于 `-p 0.0.0.0:18081:8080`，会把 QA 实例
+>    **暴露到局域网**（②类：鉴权/越权/限流/账号安全范畴，产品负责人已关注）。
+>    2026-12-13 全栈 12 个容器实测确认：全部绑 `127.0.0.1`（`docker ps --format '{{.Ports}}'` 逐行核对）。
+>    QA 实例（18081 / 18082 / 18083）一律写 `-p 127.0.0.1:<端口>:8080`；
+>    起实例后必须自查：`docker ps --format '{{.Names}}\t{{.Ports}}'` 与
+>    `lsof -nP -iTCP:<端口> -sTCP:LISTEN`（应只见 `127.0.0.1`，无 `0.0.0.0` 或 `*`）。
+>
+> 4. **`.env` 里的 `AUTH_USERS` 是 docker-compose 转义写法**（BCrypt 哈希中的 `$` 写成 `$$`）。
+>    compose 注入容器时会把 `$$` 还原成 `$`，但**直接把 `.env` 的值喂给 `docker run --env-file`
+>    不会还原** —— 后端会拿到 `$$2a$$10$...`，Spring 报
+>    `Encoded password does not look like BCrypt`，登录一律 401 / 3001
+>    （实测 2026-12-13）。**用 `--env-file` 前必须把 `$$` 还原成 `$`。**
 
 ```bash
 cd 07_测试与质量
@@ -106,13 +119,19 @@ for s in ('DROP DATABASE IF EXISTS "aisspro_qa_api" WITH (FORCE)',
 PY
 
 # 2) 生成后端容器环境变量 —— 口令从 .env 读取，**不写死**
-get_env() { grep -E "^$1=" ../08_基础设施/docker/.env | head -1 | cut -d= -f2- \
+#    ENV_FILE 用绝对路径：第 4 步会 cd 到别的目录，相对路径会失效
+ENV_FILE="$PWD/../08_基础设施/docker/.env"
+get_env() { grep -E "^$1=" "$ENV_FILE" | head -1 | cut -d= -f2- \
   | sed -e 's/^"//' -e 's/"$//' -e "s/^'//" -e "s/'\$//"; }
-AUTH_LINE=$(grep -E "^AUTH_USERS=" /tmp/aisspro-qa-backend.env | cut -d= -f2-)
+
+# ⚠️ .env 的 AUTH_USERS 是 compose 转义写法（`$$` 表示字面 `$`）；
+#    直接喂 --env-file 必须先还原，否则登录全 401（见上文凭据口径第 4 条）。
+AUTH_LINE=$(get_env AUTH_USERS | sed -e 's/\$\$/\$/g')
 
 cat > /tmp/aisspro-qa-backend.env <<EOF
 SPRING_PROFILES_ACTIVE=local
 AUTH_USERS=$AUTH_LINE
+JWT_SECRET=$(get_env JWT_SECRET)
 POSTGRES_HOST=postgis
 POSTGRES_PORT=5432
 POSTGRES_DB=aisspro_qa_api
@@ -121,12 +140,13 @@ POSTGRES_PASSWORD=$(get_env POSTGRES_PASSWORD)
 AI_SERVICE_URL=http://ai-service:8000
 RATE_LIMIT_REQUESTS_PER_MINUTE=6000
 EOF
+chmod 600 /tmp/aisspro-qa-backend.env
 
 # 3) 起后端（Flyway 自建表 → 与生产同一建表路径）
 docker rm -f qa-backend 2>/dev/null
 docker run -d --name qa-backend --env-file /tmp/aisspro-qa-backend.env \
   --network aisspro-net --add-host=host.docker.internal:host-gateway \
-  -p 18081:8080 aisspro/backend:0.1.0
+  -p 127.0.0.1:18081:8080 aisspro/backend:0.1.0
 
 # 3.1) 健康校验（必须 200 才继续）
 for i in $(seq 1 30); do
@@ -135,9 +155,10 @@ for i in $(seq 1 30); do
 done
 
 # 4) 灌入 A4 的合成 FIXTURE（POI 1500 + 支撑表），使评估链路有真实候选点位
-cd ../06_数据工程 && PYTHONPATH=. python3 scripts/load_to_postgis.py \
-  --dsn "host=127.0.0.1 port=<端口> user=<用户> password=<口令> dbname=aisspro_qa_api" \
-  --fixtures-dir data/fixtures
+#    口令走环境变量 DATABASE_URL（不落到命令行参数里）
+cd ../06_数据工程
+export DATABASE_URL="postgresql://$(get_env POSTGRES_USER):$(get_env POSTGRES_PASSWORD)@127.0.0.1:5432/aisspro_qa_api"
+PYTHONPATH=. python3 scripts/load_to_postgis.py --fixtures-dir data/fixtures
 
 # 5) 跑测试（账号与端口见 .qa-local-backend.env）
 cd ../07_测试与质量 && source .qa-local-backend.env
@@ -146,6 +167,28 @@ python3 -m pytest integration/ contract/ security/ regression/ -q
 
 > **限流互斥**：主套件与压测必须**放宽限流**（否则 120 次/分钟会误报 429/3003），
 > 而 `security/test_rate_limit.py` 必须对着**默认限流**实例跑 —— 两者需分别重启后端。
+>
+> 2026-12-13 实测口径：**三个实例并存**，互不影响（全部绑 `127.0.0.1`）：
+>
+> | 端口 | 容器名 | 限流 | AI 指向 | 用途 |
+> |---|---|---|---|---|
+> | 18081 | `qa-backend` | 6000/分钟（放宽） | `http://ai-service:8000` | 主套件 + 压测 |
+> | 18082 | `qa-backend-degraded` | 6000/分钟 | `http://host.docker.internal:8099`（故障 AI） | 后端侧 AI 降级用例 |
+> | 18083 | `qa-backend-rl` | **默认 120/分钟** | `http://ai-service:8000` | `security/test_rate_limit.py` |
+>
+> 主套件对着 18081 跑时，限流用例因「未触发限流」自动 skip（**不是失败**）；
+> 要让它们真正执行，须改指 18083：
+>
+> ```bash
+> AISS_BASE_URL=http://127.0.0.1:18083 AISS_RATE_LIMIT_MAX_REQUESTS=200 \
+>   python3 -m pytest security/test_rate_limit.py -q
+> ```
+>
+> **第二账号**：`security/test_rate_limit.py` 的「限流主体隔离」用例需要第二个账号
+> （`.qa-local-backend.env` 的 `AISS_TEST_USER_2` / `AISS_TEST_PASSWORD_2`）。
+> `.env` 的 `AUTH_USERS` 默认只有 `admin` / `viewer` 两个账号，
+> 需在 QA 实例的 `AUTH_USERS` 中**追加** `viewer2:<hash>:USER`，
+> 哈希可复用 `viewer` 的（两个账号口令相同时），**不新增任何凭据材料**。
 >
 > **审计日志运行时断言**还需 `AISS_BACKEND_LOG_FILE` 指向后端日志
 > （`docker logs -f qa-backend > /tmp/aisspro-qa-backend.log 2>&1 &`）。
