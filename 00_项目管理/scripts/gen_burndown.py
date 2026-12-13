@@ -73,11 +73,13 @@ SERIES = {
         "unit": "项",
         "total": 3,
         "points": [(dt.date(2026, 12, 5), 3), (dt.date(2026, 12, 6), 0)]
-        + [(d, 0) for d in D12[2:8]]
-        + [(dt.date(2026, 12, 13), 1)],
+        + [(d, 0) for d in D12[2:9]],
         "note": [
             "12-06：CI 五项同跑全绿 + PR #1~#6 合并 → 3 → 0",
-            "12-13 回退为 1：main 欠 16 个提交，GitHub 无 PR#7（不得直推 main）",
+            "12-13 曾回退为 1（main 欠 16 个提交、GitHub 无 PR#7）",
+            "12-13 晚间 PR #7 经门禁脚本全绿后合并，main = 5beff9c → 归零",
+            "同期 main 存量明文口令 33 行 → 0 行",
+            "Merge Gate 已加入 required_status_checks.contexts",
         ],
     },
     "S": {
