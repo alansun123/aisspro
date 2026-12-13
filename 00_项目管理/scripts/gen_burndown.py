@@ -29,49 +29,73 @@ OUT_DIR = Path(__file__).resolve().parents[1]
 
 # ---------------------------------------------------------------- 口径与数据
 SPRINT_START = dt.date(2026, 12, 5)
-SPRINT_END = dt.date(2026, 12, 12)
-TODAY = dt.date(2026, 12, 6)
+SPRINT_END = dt.date(2026, 12, 14)
+TODAY = dt.date(2026, 12, 13)
+
+# 迭代内的全部日期（12-05 ~ 12-14），供各序列按实际观测填点
+D12 = [dt.date(2026, 12, d) for d in range(5, 15)]
 
 SERIES = {
     "A": {
         "name": "A 评审未闭环",
         "unit": "项",
         "total": 9,
-        "points": [(dt.date(2026, 12, 5), 9), (dt.date(2026, 12, 6), 9)],
-        "note": ["⬜ 未开始 5（#1/#2/#3/#11/#12）", "🔄 待验收 4（#4 窄视口已收口但 QA 尚有 4 条待验收 / #13/#14/#15）"],
+        "points": [(d, 9) for d in D12[:8]] + [(dt.date(2026, 12, 13), 8)],
+        "note": [
+            "12-13：#2 AI 独立部署已落地（aisspro-ai-service-1 Up 5 天 healthy）→ 9 → 8",
+            "余 8：#1/#3/#11/#12 未开始；#4/#13/#14/#15 待验收待补",
+        ],
     },
     "B": {
         "name": "B 缺陷未关闭",
         "unit": "个",
         "total": 5,
-        "points": [(dt.date(2026, 12, 5), 5), (dt.date(2026, 12, 6), 2)],
+        "points": [(dt.date(2026, 12, 5), 5), (dt.date(2026, 12, 6), 2)]
+        + [(d, 0) for d in D12[2:9]],
         "note": [
-            "未关闭 2（D-006 QA 已验收但 Chief 未复跑 / D-008 代码已落地但未部署）",
-            "已关闭 5（D-001/D-002/D-005 回归断言；D-003/D-004/D-007 经 Chief 独立复跑取证）",
+            "12-07：D-006 与 D-008 双双闭环 → 2 → 0",
+            "口径 = D-001~D-008 全关闭且各有回归用例",
         ],
     },
     "C": {
         "name": "C 跳过用例",
         "unit": "条",
         "total": 157,
-        "points": [(dt.date(2026, 12, 5), 157), (dt.date(2026, 12, 6), 4)],
+        "points": [(dt.date(2026, 12, 5), 157), (dt.date(2026, 12, 6), 4)]
+        + [(d, 4) for d in D12[2:9]],
         "note": [
-            "QA 隔离实例口径：157 → 4（262 passed / 4 skipped / 4 xfailed / 0 failed）",
-            "余 4 条已单独实测通过；团队栈另有 148 条因缺账号，非服务未就绪",
+            "QA 隔离实例口径 157 → 4；12-07 全量复测同为 4 skipped",
+            "12-07 起未再重测；团队栈另有 148 条曾因缺账号，非服务未就绪",
         ],
     },
     "D": {
         "name": "D 交付通道",
         "unit": "项",
         "total": 3,
-        "points": [(dt.date(2026, 12, 5), 3), (dt.date(2026, 12, 6), 0)],
-        "note": ["CI 五项同跑全绿 + PR 已合并", "本地无未推送提交"],
+        "points": [(dt.date(2026, 12, 5), 3), (dt.date(2026, 12, 6), 0)]
+        + [(d, 0) for d in D12[2:8]]
+        + [(dt.date(2026, 12, 13), 1)],
+        "note": [
+            "12-06：CI 五项同跑全绿 + PR #1~#6 合并 → 3 → 0",
+            "12-13 回退为 1：main 欠 16 个提交，GitHub 无 PR#7（不得直推 main）",
+        ],
+    },
+    "S": {
+        "name": "S 承诺故事点剩余",
+        "unit": "点",
+        "total": 11,
+        "points": [(d, 11) for d in D12[3:9]],
+        "note": [
+            "分母 = Sprint 2 承诺 11 点（US-001 1 + US-003 3 + US-005 5 + NF-001 2）",
+            "12-08 起连续 6 天零消减：团队自 12-07 收工后无产出；12-13 今日开工，尚未落地",
+        ],
     },
 }
 
-# 主图口径：把同属「个数」的 A + B + D 合并为「未关闭验收阻塞项」。
-# C（跳过用例，单位「条」，量级高一个数量级）单独成图 —— 混合单位会制造虚假精度。
-COMBINED_KEYS = ("A", "B", "D")
+# 主图口径（2026-12-13 起）：改为「承诺故事点剩余」，分母取 Sprint 2 承诺子集。
+# 故事点基线已可用：01_合同与需求/06_用户故事.docx v1.2（功能小计 58 点）。
+# A/B/C/D 四序列单位各异（项 / 个 / 条），保留为分序列对照图，混合会制造虚假精度。
+COMBINED_KEYS = ("S",)
 
 # ---------------------------------------------------------------- 样式
 C_ACTUAL = "#0052CC"
@@ -97,6 +121,11 @@ def esc(s: str) -> str:
         .replace(">", "&gt;")
         .replace('"', "&quot;")
     )
+
+
+def text_width(content: str, size: float) -> float:
+    """与 validate() 同一套字宽估算：CJK 按 1 个字宽，ASCII 按 0.55 个字宽。"""
+    return sum(size * (1.0 if ord(ch) > 0x2E80 else 0.55) for ch in content)
 
 
 def days() -> list[dt.date]:
@@ -251,7 +280,8 @@ def legend(x: float, y: float) -> str:
 def combined_points() -> tuple[float, list[tuple[dt.date, float]]]:
     total = sum(SERIES[k]["total"] for k in COMBINED_KEYS)
     per_key = {k: dict(SERIES[k]["points"]) for k in COMBINED_KEYS}
-    pts = [(d, sum(per_key[k].get(d, 0) for k in COMBINED_KEYS)) for d, _ in SERIES["A"]["points"]]
+    dates = sorted({d for k in COMBINED_KEYS for d, _ in SERIES[k]["points"]})
+    pts = [(d, sum(per_key[k].get(d, 0) for k in COMBINED_KEYS)) for d in dates]
     return total, pts
 
 
@@ -268,9 +298,9 @@ def render_main() -> str:
 
     return f"""<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" font-family="{FONT}">
 <rect width="{W}" height="{H}" fill="{C_BG}"/>
-<text x="24" y="36" font-size="19" font-weight="700" fill="{C_TEXT}">Sprint 1 燃尽图 — 未关闭验收阻塞项</text>
-<text x="24" y="58" font-size="12.5" fill="{C_MUTED}">迭代 2026-12-05 ~ 2026-12-12（8 天）｜口径 = A 评审未闭环 + B 缺陷未关闭 + D 交付通道（单位：个）</text>
-<text x="24" y="78" font-size="12.5" fill="{C_MUTED}">故事点基线暂不可用（Backlog 文档缺失），先用验收阻塞项；判定权归 Chief，只认仓库文件与实际运行结果</text>
+<text x="24" y="36" font-size="19" font-weight="700" fill="{C_TEXT}">Sprint 1–2 燃尽图 — 承诺故事点剩余</text>
+<text x="24" y="58" font-size="12.5" fill="{C_MUTED}">迭代 2026-12-05 ~ 2026-12-14（10 天）｜口径 = S 承诺故事点剩余（单位：点），分母 = Sprint 2 承诺 11 点</text>
+<text x="24" y="78" font-size="12.5" fill="{C_MUTED}">故事点基线已可用（01_合同与需求/06_用户故事.docx v1.2 · 功能小计 58 点）；判定权归 Chief，只认仓库文件与实际运行结果</text>
 {legend(24, 100)}
 {c.frame()}
 {c.today_marker()}
@@ -279,19 +309,20 @@ def render_main() -> str:
 {c.polyline(actual, C_ACTUAL)}
 {c.dots(actual, C_ACTUAL, [f"{v:g}" for _, v in pts])}
 <rect x="24" y="{H - 52}" width="{W - 48}" height="32" rx="4" fill="#F4F5F7"/>
-<text x="38" y="{H - 31}" font-size="12" fill="{C_TEXT}">已消减 {done:g} / {total:g}　·　当前速率 {rate:g} 个/天　·　C 跳过用例（当前 {SERIES["C"]["points"][-1][1]:g} 条）单位与量级不同，单独成图，不混入本图</text>
+<text x="38" y="{H - 31}" font-size="12" fill="{C_TEXT}">已消减 {done:g} / {total:g} 点　·　当前速率 {rate:g} 点/天　·　速率 0 → 外推水平线不归零（真实信号：12-07 收工后零产出）　·　A/B/C/D 四序列单位不同，单独成图</text>
 </svg>"""
 
 
 def render_series() -> str:
-    keys = ["A", "B", "C", "D"]
+    keys = ["A", "B", "C", "D", "S"]
     cols, cw, ch = 2, 490, 330
-    W, H = cols * cw, 110 + 2 * ch
+    rows = (len(keys) + cols - 1) // cols
+    W, H = cols * cw, 110 + rows * ch
     parts = [
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" font-family="{FONT}">',
         f'<rect width="{W}" height="{H}" fill="{C_BG}"/>',
-        f'<text x="24" y="36" font-size="19" font-weight="700" fill="{C_TEXT}">Sprint 1 燃尽图 — 四条序列分图（各自独立 Y 轴）</text>',
-        f'<text x="24" y="58" font-size="12.5" fill="{C_MUTED}">四条序列单位不同（项 / 个 / 条），合并成一条线会制造虚假精度，故分图呈现</text>',
+        f'<text x="24" y="36" font-size="19" font-weight="700" fill="{C_TEXT}">Sprint 1–2 燃尽图 — 五条序列分图（各自独立 Y 轴）</text>',
+        f'<text x="24" y="58" font-size="12.5" fill="{C_MUTED}">五条序列单位不同（项 / 个 / 条 / 点），合并成一条线会制造虚假精度，故分图呈现</text>',
         legend(24, 84),
     ]
     for idx, k in enumerate(keys):
@@ -313,6 +344,11 @@ def render_series() -> str:
         parts.append(c.polyline(actual, C_ACTUAL))
         parts.append(c.dots(actual, C_ACTUAL, [f"{v:g}" for _, v in pts]))
         for j, line in enumerate(s["note"]):
+            if text_width(line, 11) > cw - 52:
+                raise SystemExit(
+                    f"[分序列图] {s['name']} 第 {j + 1} 条注释超宽 "
+                    f"({text_width(line, 11):.0f}px > {cw - 52}px)，会压到相邻格：{line[:24]}"
+                )
             parts.append(
                 f'<text x="{ox + 26:.1f}" y="{c.bottom + 40 + j * 15:.1f}" font-size="11" '
                 f'fill="{C_MUTED}">{esc(line)}</text>'
