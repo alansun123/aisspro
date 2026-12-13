@@ -2,16 +2,22 @@
  * 契约请求体回归测试（缺陷 D-004）
  *
  * 锁定前后端字段名，避免再次出现「前端下发 email / 后端要求 username」这类漂移。
+ *
+ * D-010（公开仓库明文口令清理）：仓库内**不保存任何可用口令**，
+ * 测试统一使用占位口令常量；断言强度不变（仍校验 password 原样透传）。
  */
 import { describe, expect, it } from 'vitest'
 import { buildLoginPayload, buildSavePlanPayload } from '@/utils/contract-payloads'
 import { isISavedPlan } from '@/utils/guards'
 
+/** 测试用占位口令（非真实凭据） */
+const TEST_PASSWORD = 'test-only-placeholder'
+
 describe('buildLoginPayload', () => {
   it('下发 username 字段（后端 LoginRequest 契约）', () => {
-    const payload = buildLoginPayload('qa_tester', 'Qa@Test2026')
+    const payload = buildLoginPayload('qa_tester', TEST_PASSWORD)
     expect(payload).to.have.property('username', 'qa_tester')
-    expect(payload).to.have.property('password', 'Qa@Test2026')
+    expect(payload).to.have.property('password', TEST_PASSWORD)
   })
 
   it('不得下发 email 字段（缺陷 D-004 根因）', () => {
