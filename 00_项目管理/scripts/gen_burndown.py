@@ -84,10 +84,13 @@ SERIES = {
         "name": "S 承诺故事点剩余",
         "unit": "点",
         "total": 11,
-        "points": [(d, 11) for d in D12[3:9]],
+        "points": [(d, 11) for d in D12[3:8]] + [(dt.date(2026, 12, 13), 3)],
         "note": [
-            "分母 = Sprint 2 承诺 11 点（US-001 1 + US-003 3 + US-005 5 + NF-001 2）",
-            "12-08 起连续 6 天零消减：团队自 12-07 收工后无产出；12-13 今日开工，尚未落地",
+            "分母 = Sprint 2 承诺 11 点",
+            "US-001 1 + US-003 3 + US-005 5 + NF-001 2",
+            "12-08 ~ 12-12：连续 5 天零消减",
+            "12-13：US-003（3 点）+ US-005（5 点）落地 → 11 → 3 点",
+            "剩余：US-001 1 点（评分可导出）+ NF-001 2 点",
         ],
     },
 }
@@ -296,6 +299,25 @@ def render_main() -> str:
     done = total - today_v
     rate = (pts[0][1] - pts[-1][1]) / max(1, (pts[-1][0] - pts[0][0]).days)
 
+    # 末日前连续零消减天数 + 最后一天的单日消减（供页脚如实描述，不写死）
+    v0 = pts[0][1]
+    zero_days = 0
+    for _d, v in reversed(pts[:-1]):
+        if v == v0:
+            zero_days += 1
+        else:
+            break
+    last_drop = pts[-2][1] - pts[-1][1]
+    footer = (
+        f"已消减 {done:g} / {total:g} 点　·　当前速率 {rate:g} 点/天　·　"
+        f"末日前 {zero_days} 天零消减，末日单日消减 {last_drop:g} 点　·　A/B/C/D 单位不同，单独成图"
+    )
+    fw = text_width(footer, 12)
+    if fw > W - 62:
+        raise SystemExit(
+            f"[主图] 页脚超宽（{fw:.0f}px > {W - 62}px），会溢出画布：{footer[:24]}"
+        )
+
     return f"""<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" font-family="{FONT}">
 <rect width="{W}" height="{H}" fill="{C_BG}"/>
 <text x="24" y="36" font-size="19" font-weight="700" fill="{C_TEXT}">Sprint 1–2 燃尽图 — 承诺故事点剩余</text>
@@ -309,15 +331,26 @@ def render_main() -> str:
 {c.polyline(actual, C_ACTUAL)}
 {c.dots(actual, C_ACTUAL, [f"{v:g}" for _, v in pts])}
 <rect x="24" y="{H - 52}" width="{W - 48}" height="32" rx="4" fill="#F4F5F7"/>
-<text x="38" y="{H - 31}" font-size="12" fill="{C_TEXT}">已消减 {done:g} / {total:g} 点　·　当前速率 {rate:g} 点/天　·　速率 0 → 外推水平线不归零（真实信号：12-07 收工后零产出）　·　A/B/C/D 四序列单位不同，单独成图</text>
+<text x="38" y="{H - 31}" font-size="12" fill="{C_TEXT}">{footer}</text>
 </svg>"""
 
 
 def render_series() -> str:
     keys = ["A", "B", "C", "D", "S"]
-    cols, cw, ch = 2, 490, 330
+    cols, cw = 2, 490
+    chart_h = 240          # 每个小图的绘图区高度（与原 ch - 90 一致）
     rows = (len(keys) + cols - 1) // cols
-    W, H = cols * cw, 110 + rows * ch
+    # 行高按该行「注释条数最多的序列」动态计算，保证注释块永远落在本行内
+    row_notes = [
+        max(len(SERIES[k]["note"]) for k in keys[r * cols:(r + 1) * cols])
+        for r in range(rows)
+    ]
+    row_h = [330 + 15 * n for n in row_notes]
+    oy_list, acc = [], 110
+    for h in row_h:
+        oy_list.append(acc)
+        acc += h
+    W, H = cols * cw, acc
     parts = [
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" font-family="{FONT}">',
         f'<rect width="{W}" height="{H}" fill="{C_BG}"/>',
@@ -328,8 +361,8 @@ def render_series() -> str:
     for idx, k in enumerate(keys):
         s = SERIES[k]
         ox = (idx % cols) * cw
-        oy = 110 + (idx // cols) * ch
-        c = Chart(ox, oy + 44, cw, ch - 90, nice_max(s["total"]))
+        oy = oy_list[idx // cols]
+        c = Chart(ox, oy + 44, cw, chart_h, nice_max(s["total"]))
         pts = s["points"]
         actual = [(c.px((d - SPRINT_START).days), c.py(v)) for d, v in pts]
         proj = [(c.px(i), c.py(v)) for i, v in project(pts, c.n)]
