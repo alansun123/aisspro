@@ -80,6 +80,19 @@
           <CandidateTable :candidates="store.candidates" @select="onSelect" @save="openSaveDialog" />
         </div>
 
+        <!--
+          F-001 竞品热力图（合成数据版）
+          竞品点集来自 `public/data/competitors.csv`（构建期由 `06_数据工程/data/fixtures/competitors.csv`
+          复制，产物不入库），全部为 SYNTHETIC DATA / data_source=FIXTURE，界面已显著标注。
+        -->
+        <div class="card-block evaluate-view__block">
+          <div class="section-title">
+            <span>竞品热力图</span>
+            <span class="section-title__hint">合成数据（SYNTHETIC DATA）· 仅供功能验证</span>
+          </div>
+          <CompetitorHeatmap :center="center" :initial-radius-m="store.criteria.radius_m" />
+        </div>
+
         <el-row :gutter="12">
           <el-col :xs="24" :sm="24" :md="12">
             <div class="card-block evaluate-view__block">
@@ -158,6 +171,7 @@ import PageHeader from '@/components/common/PageHeader.vue'
 import CriteriaForm from '@/components/location/CriteriaForm.vue'
 import LocationMap from '@/components/location/LocationMap.vue'
 import CandidateTable from '@/components/location/CandidateTable.vue'
+import CompetitorHeatmap from '@/components/location/CompetitorHeatmap.vue'
 import ScoreRadarChart from '@/components/location/ScoreRadarChart.vue'
 import ContributionBarChart from '@/components/location/ContributionBarChart.vue'
 import { useEvaluationStore } from '@/stores/evaluation'

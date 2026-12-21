@@ -9,8 +9,9 @@
     "pnpm": ">=8.0.0"
   },
   "scripts": {
-    "dev": "vite",
-    "build": "vue-tsc --noEmit && vite build",
+    "copy:competitors": "node scripts/copy-competitors.mjs",
+    "dev": "node scripts/copy-competitors.mjs && vite",
+    "build": "node scripts/copy-competitors.mjs && vue-tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "vue-tsc --noEmit",
     "test": "vitest run",

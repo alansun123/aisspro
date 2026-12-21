@@ -8,3 +8,5 @@ coverage/
 .DS_Store
 *.log
 .vite/
+# 竞品 fixture 构建期复制产物（SYNTHETIC DATA），不入库
+/public/data/
