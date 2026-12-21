@@ -4,7 +4,7 @@
 > **合同性能验收（≤5s）必须在交付环境复跑；本地数字不作验收结论。**
 > （Chief 2026-12-06 要求；该声明已由生成器 `performance/test_performance_sla.py` 写入**每一份** JSON 产物）
 
-> 数据来源：**实测产物**（`reports/performance/*.json`，由 `pytest -m perf` 产出）。
+> 数据来源：**实测产物**（`reports/performance/*.json`）。
 > 运行条件：QA 专用后端实例在线（连 QA 专用库 `aisspro_qa_api`，**非**开发库 `aisspro`）、
 > AI 服务 8000 在线、测试账号已配置进后端 `AUTH_USERS`；
 > S3 另需库内 POI 数 ≥ 1000（实测 1339）。
@@ -13,6 +13,12 @@
 > **产物刷新机制提醒**：`performance/` 下的用例在**每次全量运行**（`pytest -q` / `tools/measure_coverage.py`）
 > 都会重写同目录 JSON 产物。因此**摘要与 JSON 必须同轮同步** —— 本文件数值已对齐 21:55 产物；
 > 若复核时 JSON 的 `measured_at` 与本表不一致，**以 JSON 为准**并请同步本表。
+>
+> **例外（前端渲染类产物）**：`s3_heatmap_render.json` 由 **Cypress 用例**
+> `e2e/cypress/e2e/08-heatmap-render.cy.ts` 产出（前端 Vite dev server + 浏览器实测），
+> **不由 `pytest -m perf` 重写**，故其 `measured_at` 与上面几份 pytest 产物**不同轮次**，
+> 各自以其 `measured_at` 为准。该产物测的是 **NF-001 第二条验收「热力图渲染 < 3s」**，
+> 口径与判定见 `reports/evidence/NF-001-响应时间验收-2026-12-21.md`。
 
 > **本表数值取自同目录 JSON 产物**（产物为唯一事实来源）。不同轮次实测会有小幅波动，
 > 复核时以 JSON 为准。
@@ -25,6 +31,7 @@
 | **S1 单次评估（最差）** | 最差耗时 ≤ **5 秒** | 10 | 0 | 0.0% | 32.3 ms | 35.2 ms | 35.2 ms | **35.2 ms** | ✅ |
 | **S2 并发 100 用户** | 错误率 ≤ 1% 且 p95 ≤ 15 秒 | 500 | 0 | **0.0%** | 780.0 ms | **852.8 ms** | 875.9 ms | 1537.6 ms | ✅ 吞吐 **125.14 rps** |
 | **S3 批量 1000 POI** | POI 查询与评估仍在 SLA 内 | — | 0 | 0.0% | POI 查询 **7.8 ms** | 评估 **34.7 ms** | — | — | ✅ 库内 **1339** 个 POI（≥1000），两项均远低于 5 秒 |
+| **NF-001 ② 竞品热力图渲染**（前端 · Cypress 实测） | max ≤ **3 秒**（判据 A 首屏可见） | 5 | 0 | 0.0% | 326.7 ms | 432.7 ms | — | **432.7 ms** | ✅ **余量约 6.9 倍** |
 
 ## 二、关键结论
 
@@ -37,7 +44,13 @@
    原因是本机负载与并发环境差异，**不代表容量提升**，更不构成生产容量结论。
 3. **S3 亦已达成**：库内已灌入 **1339** 条 POI（≥1000 门槛），3 km 半径 POI 查询 **7.8 ms**、
    随后的选址评估 **34.7 ms**，两项均远低于 5 秒 SLA。
-4. **口径提醒**：压测会写库 —— 压测期间后端必须以 **QA 专用库**启动，
+4. **NF-001 ② 热力图渲染 < 3s（前端实测，2026-12-21 14:03）**：判据 A「端到端首屏可见」
+   5 次采样 min **301.8 ms** / mean **356.1 ms** / p50 **326.7 ms** / p95 **432.7 ms** /
+   max **432.7 ms**，错误 0 —— **max 远低于 3 秒门槛（余量约 6.9 倍）**；
+   判据 B「组件内部渲染（CSV 加载完成 → 热力计算 → draw() 结束）」max **208.1 ms**。
+   数据为**合成竞品**（SYNTHETIC DATA / data_source=FIXTURE），本地单机开发栈，
+   **不构成合同性能验收结论**，须在交付环境复跑。
+5. **口径提醒**：压测会写库 —— 压测期间后端必须以 **QA 专用库**启动，
    并按 `performance/scenarios.md` 调高限流阈值（默认 120 次/分钟/用户会误触 3003），
    避免污染开发库 `aisspro`。QA 侧用 `AISS_BACKEND_DB_NAME` 显式声明后端实际连的库。
 5. **产物来源声明**：AI 评分服务取自 `aisspro/ai:0.1.0` **运行实例**（`http://localhost:8000`）——
@@ -55,6 +68,13 @@ AISS_TEST_USER=viewer AISS_TEST_PASSWORD="$AISS_TEST_PASSWORD" \
 AISS_BACKEND_DB_NAME=aisspro_qa_api \
 AISS_RATE_LIMIT_MAX_REQUESTS=200 \
 python3 -m pytest -m perf -q          # 产出 reports/performance/*.json
+
+# NF-001 ② 热力图渲染（前端）—— 由 Cypress 用例产出，前端 dev server 须先起
+cd 03_前端项目 && VITE_API_TARGET=http://127.0.0.1:18081 VITE_DEMO_AUTH=false \
+  npx vite --host 127.0.0.1 --port 5174 --strictPort
+cd ../07_测试与质量/e2e && set -a && . ../.qa-local-backend.env && set +a
+CYPRESS_BASE_URL=http://127.0.0.1:5174 AISS_BASE_URL=http://127.0.0.1:18081 \
+  npx cypress run --spec "cypress/e2e/08-heatmap-render.cy.ts"   # 产出 s3_heatmap_render.json
 ```
 
 ## 四、产物清单
@@ -65,6 +85,8 @@ python3 -m pytest -m perf -q          # 产出 reports/performance/*.json
 | `reports/performance/s1_single_evaluation_max.json` | S1 最差单次耗时分布 |
 | `reports/performance/s2_concurrent_100_users.json` | S2 并发 100 用户吞吐与分位 |
 | `reports/performance/s3_batch_1000_poi.json` | S3 批量 1000 POI（POI 总数 / 查询耗时 / 评估耗时） |
+| `reports/performance/s1_evaluation_scoring.json` | S1 评分计算耗时（NF-001 第一条验收，35 次采样，含 `ai_degraded` 证据） |
+| `reports/performance/s3_heatmap_render.json` | NF-001 ② 热力图渲染耗时（**前端 Cypress 实测**，判据 A/B 双指标） |
 
 > 每份 JSON 均自带 `environment` / `topology_note` / `acceptance_note` / `backend_url` /
 > `backend_db` / `ai_service_url` / `ai_artifact_source` / `measured_at` 字段 —— **环境口径由生成器强制写入**，

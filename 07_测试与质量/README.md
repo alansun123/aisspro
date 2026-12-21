@@ -51,7 +51,7 @@
 
 | 指标 | 实测值 | 说明 |
 |---|---|---|
-| 用例总数 | **272** | pytest 收集（Cypress 另计：7 个规格文件 / 38 条 `it(` 用例） |
+| 用例总数 | **272** | pytest 收集（Cypress 另计：8 个规格文件 / 49 条用例，实跑 45 passing / 4 pending / 0 failing） |
 | 通过（passed） | **265** | 2026-12-13 21:5x 对 **QA 专用实例 18081** 全量实测（独立库 `aisspro_qa_api`、限流放宽 6000/分钟、已灌入合成 FIXTURE 1500 POI；AI 服务在线，**数据库断言真实执行**） |
 | 跳过（skipped） | **4** | 全部为**配置互斥**（主实例是「放宽限流 + AI 正常」，这两类用例在主实例上必然不触发）：AI 降级后端侧 2 条 + 限流触发 2 条 |
 | 预期失败（xfailed） | **3** | D-003 资源级归属 2 条（产品负责人裁决「本期不交付」）+ D-007 审计 `params=` 1 条（裁决**已接受的已知限制**，strict 标记） |
@@ -277,6 +277,8 @@ cd e2e && npm install && npx cypress run
 | 缺陷台账 | `docs/defect-log.md` | 发现缺陷即时登记 |
 | 台账漂移校验报告 | 终端输出（不入库） | `python3 tools/check_board_sync.py`（只读脚本；漂移 N>0 时退出码 1） |
 | 性能结果 | `reports/performance/` | `pytest -m perf` 产出 JSON（摘要见 `reports/performance/summary.md`） |
+| NF-001 响应时间验收结论 | `reports/evidence/NF-001-响应时间验收-2026-12-21.md` | QA 手工汇总（数字全部引自实测产物） |
+| 热力图渲染耗时（NF-001 ②） | `reports/performance/s3_heatmap_render.json` | Cypress 用例 `e2e/cypress/e2e/08-heatmap-render.cy.ts` 产出 |
 
 **所有数字必须来自实际执行输出**；未执行的项在报告中写明「待环境就绪后执行」，不填占位数值。
 
@@ -285,6 +287,20 @@ cd e2e && npm install && npx cypress run
 > 这类运行**不得**作为压测结果引用或入库 —— 吞吐若按「请求数 ÷ 墙钟」计算，在全失败场景下会退化成
 > 「失败请求的除法结果」（例如 500 次失败 / 0.108 秒 ≈ 4639 rps），看似极高实则毫无性能含义。
 > 2026-12-05 曾产生过这样一份失真产物，已删除并由脚本改为显式标记无效。
+
+---
+
+## 五·一、NF-001 响应时间验收（2026-12-21）
+
+| # | 验收项 | 判定 | 实测数字 | 产物 |
+|---|---|---|---|---|
+| ① | 评分计算 **< 1s** | **达标**（Chief 12-21 实测） | 35 次采样，max **69.9 ms**，`ai_degraded=false` | `reports/performance/s1_evaluation_scoring.json` |
+| ② | 热力图渲染 **< 3s** | **达标（PASS，本轮 QA 实测）** | 判据 A 5 次采样：min **301.8 ms** / mean **356.1 ms** / p50 **326.7 ms** / p95 **432.7 ms** / max **432.7 ms**，错误 0；判据 B max **208.1 ms** | `reports/performance/s3_heatmap_render.json` |
+| ③ | 报告生成 **< 5s** | **不可验收** | 属 **US-007**（本迭代外），无可测对象，本轮不判定 | — |
+
+> **口径**：本地单机开发栈 · 合成数据（SYNTHETIC DATA）· 非生产拓扑；
+> **合同性能验收须在交付环境复跑，本地数字不作验收结论**。
+> 测量口径与复现命令见 `reports/evidence/NF-001-响应时间验收-2026-12-21.md`。
 
 ---
 
