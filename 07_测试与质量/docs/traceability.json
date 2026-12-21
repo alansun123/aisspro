@@ -243,6 +243,27 @@
         "contract/test_frontend_contract_alignment.py::test_frontend_declares_dimension_codes_constant",
         "contract/test_frontend_contract_alignment.py::test_frontend_dimension_codes_order_matches_frozen_contract"
       ]
+    },
+    {
+      "id": "AC-23",
+      "slice": "评分权重向导",
+      "desc": "F-003 权重向导收尾（US-003）：原始权重总和显示、原始总和 ≠ 100 不拦截且归一化后为 1.0、智能推荐按业态填值并带合成数据标注、均分 5 维各 20",
+      "tests": [
+        "e2e/cypress/e2e/05-weights-wizard.cy.ts::test_weights_total_is_displayed_with_five_dimensions",
+        "e2e/cypress/e2e/05-weights-wizard.cy.ts::test_weight_sum_not_equal_100_is_not_blocked_and_request_weights_sum_to_one",
+        "e2e/cypress/e2e/05-weights-wizard.cy.ts::test_equal_weights_button_sets_five_dimensions_to_twenty",
+        "e2e/cypress/e2e/05-weights-wizard.cy.ts::test_smart_recommend_button_fills_brand_preset_and_shows_synthetic_data_notice"
+      ]
+    },
+    {
+      "id": "AC-24",
+      "slice": "方案对比",
+      "desc": "F-002 多点位对比收尾（US-024 / US-005）：5 点位同屏、CSV 导出表头与行数、选超过 5 个被拒",
+      "tests": [
+        "e2e/cypress/e2e/06-plan-compare-multi.cy.ts::test_five_plans_are_rendered_side_by_side_in_compare_table",
+        "e2e/cypress/e2e/06-plan-compare-multi.cy.ts::test_selecting_a_sixth_plan_is_rejected_with_warning",
+        "e2e/cypress/e2e/06-plan-compare-multi.cy.ts::test_csv_export_contains_required_headers_and_one_row_per_selected_plan"
+      ]
     }
   ],
   "review_issues": [

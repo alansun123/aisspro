@@ -8,7 +8,8 @@
 设计要点
 --------
 1. **不伪造通过**：依赖服务未就绪时，相关用例标记 ``skip``，跳过原因写明「待环境就绪后执行」。
-2. **隔离测试库**：数据库用例一律落在独立库 ``aisspro_qa_test``，不触碰开发库 ``aisspro``；
+2. **隔离测试库**：数据库用例一律落在独立库（基础名 ``aisspro_qa_test``，**每个会话派生唯一后缀**），
+   不触碰开发库 ``aisspro``；
    隔离库通过 **Flyway** 迁移建立（与生产同一建表路径），而非手工执行 DDL。
 3. **工厂方法**：测试数据由 ``factories/`` 生成，用例内禁止硬编码请求体。
 """
@@ -277,6 +278,71 @@ def _run_sql_admin(statements: list[str]) -> None:
         conn.close()
 
 
+def _session_db_name() -> str:
+    """本会话使用的隔离库名（**会话唯一**）。
+
+    为什么必须唯一（2026-12-13 实测踩坑）：隔离库由会话级夹具在**开始时创建、结束时销毁**。
+    若两名 Agent 的 pytest 会话**同时**跑，共用同名库时，一方的会话收尾会把另一方正在用的库
+    ``DROP`` 掉，另一方随后建连接就会报
+    ``psycopg2.OperationalError: FATAL: database "aisspro_qa_test" does not exist``（setup 阶段 error）。
+    派生进程号后缀后，两个会话各建各的库，互不影响。
+
+    显式设置 ``AISS_DB_NAME`` 时**按指定名使用**（不派生后缀），便于人工复现。
+
+    Returns:
+        隔离库名。
+    """
+    if os.environ.get("AISS_DB_NAME", "").strip():
+        return DB_NAME
+    return f"{DB_NAME}_{os.getpid()}"
+
+
+def _database_exists(name: str) -> bool:
+    """在管理库上检查目标库是否存在。
+
+    Args:
+        name: 数据库名。
+
+    Returns:
+        存在返回 ``True``。
+    """
+    import psycopg2
+
+    conn = psycopg2.connect(
+        host=DB_HOST, port=DB_PORT, user=DB_USER, password=DB_PASSWORD, dbname=DB_ADMIN_DB
+    )
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT 1 FROM pg_database WHERE datname = %s", (name,))
+            return cur.fetchone() is not None
+    finally:
+        conn.close()
+
+
+def _ensure_database(name: str) -> bool:
+    """确保隔离库存在，不存在则创建（已存在不报错）。
+
+    **建库 → Flyway 迁移 → 连接**是本目录数据库用例的唯一路径；
+    「确保存在」这一步保证「全量跑」与「单独跑」行为一致 —— 不再依赖
+    「上一个会话已经建好库」这种隐含前提。
+
+    Args:
+        name: 数据库名。
+
+    Returns:
+        本次调用是否新建了库。
+    """
+    import psycopg2
+
+    if _database_exists(name):
+        return False
+    try:
+        _run_sql_admin([f'CREATE DATABASE "{name}"'])
+    except psycopg2.errors.DuplicateDatabase:  # pragma: no cover - 并发下可能已被对方建好
+        return False
+    return True
+
+
 def _flyway_migrate(database: str) -> subprocess.CompletedProcess:
     """用 Flyway 对指定库执行迁移。
 
@@ -333,7 +399,7 @@ def docker_available() -> bool:
 
 @pytest.fixture(scope="session")
 def qa_database(docker_available: bool) -> Iterator[Dict[str, Any]]:
-    """隔离测试库：通过 Flyway 建立（与生产同一建表路径），会话结束后销毁。
+    """隔离测试库：**建库 → Flyway 迁移 → 连接**，会话结束后销毁。
 
     产出:
         含 ``dsn`` / ``name`` 等连接参数的字典。
@@ -343,42 +409,79 @@ def qa_database(docker_available: bool) -> Iterator[Dict[str, Any]]:
     if not MIGRATIONS_DIR.exists():
         pytest.skip(f"待环境就绪后执行：Flyway 迁移目录不存在（{MIGRATIONS_DIR}）")
 
-    # 重建隔离库
+    db_name = _session_db_name()
+
+    # 重建隔离库：先删（本会话可能复用了同名残留），再确保存在
     try:
-        _run_sql_admin([
-            f'DROP DATABASE IF EXISTS "{DB_NAME}" WITH (FORCE)',
-            f'CREATE DATABASE "{DB_NAME}"',
-        ])
+        _run_sql_admin([f'DROP DATABASE IF EXISTS "{db_name}" WITH (FORCE)'])
+    except Exception:  # noqa: BLE001 - 删不掉就按「可能已存在」继续，由 _ensure_database 兜底
+        pass
+    try:
+        _ensure_database(db_name)
     except Exception as exc:  # noqa: BLE001
-        pytest.skip(f"待环境就绪后执行：无法创建隔离测试库 {DB_NAME}（{exc}）")
+        pytest.skip(f"待环境就绪后执行：无法创建隔离测试库 {db_name}（{exc}）")
 
     # 用 Flyway 建表 —— 数据库中任何一张表只经这一条路径创建
-    result = _flyway_migrate(DB_NAME)
+    result = _flyway_migrate(db_name)
+    if result.returncode != 0:
+        # 并发场景：库可能刚被其它会话删掉 —— 重建后重试一次
+        _ensure_database(db_name)
+        result = _flyway_migrate(db_name)
     if result.returncode != 0:
         pytest.skip(f"待环境就绪后执行：Flyway 迁移失败\n{result.stdout}\n{result.stderr}")
 
     yield {
-        "name": DB_NAME,
+        "name": db_name,
         "host": DB_HOST,
         "port": DB_PORT,
         "user": DB_USER,
         "password": DB_PASSWORD,
-        "dsn": f"host={DB_HOST} port={DB_PORT} user={DB_USER} password={DB_PASSWORD} dbname={DB_NAME}",
+        "dsn": f"host={DB_HOST} port={DB_PORT} user={DB_USER} password={DB_PASSWORD} dbname={db_name}",
     }
 
-    # 清理：销毁隔离库，不留残留
+    # 清理：销毁本会话的隔离库，不留残留（只删自己那一个，不影响并发会话）
     try:
-        _run_sql_admin([f'DROP DATABASE IF EXISTS "{DB_NAME}" WITH (FORCE)'])
+        _run_sql_admin([f'DROP DATABASE IF EXISTS "{db_name}" WITH (FORCE)'])
     except Exception:  # noqa: BLE001 - 清理失败不掩盖用例结果
         pass
+
+
+def _connect_isolation_db(qa_database: Dict[str, Any]) -> Any:
+    """连接隔离库；库不存在时**自愈**（重建 → Flyway 迁移 → 重连）。
+
+    2026-12-13 实测踩坑：隔离库被其它并发会话销毁后，本会话的用例会在 setup 阶段报
+    ``FATAL: database "..." does not exist``。此处做有界重试自愈，
+    保证「全量跑」与「单独跑」一致（**不**用 skip / xfail 掩盖）。
+
+    Args:
+        qa_database: 隔离库连接参数。
+
+    Returns:
+        psycopg2 连接对象。
+    """
+    import psycopg2
+
+    last_error: Optional[Exception] = None
+    for attempt in range(3):
+        try:
+            return psycopg2.connect(qa_database["dsn"])
+        except psycopg2.OperationalError as exc:
+            last_error = exc
+            if "does not exist" not in str(exc) or attempt == 2:
+                raise
+            # 库被并发会话销毁 → 重建 + 重新迁移后重试
+            _ensure_database(qa_database["name"])
+            migrate = _flyway_migrate(qa_database["name"])
+            if migrate.returncode != 0:
+                raise
+            time.sleep(1)
+    raise last_error  # pragma: no cover - 循环内必然 raise 或 return
 
 
 @pytest.fixture()
 def db_conn(qa_database: Dict[str, Any]) -> Iterator[Any]:
     """隔离测试库连接（用例级）。"""
-    import psycopg2
-
-    conn = psycopg2.connect(qa_database["dsn"])
+    conn = _connect_isolation_db(qa_database)
     try:
         yield conn
         conn.rollback()

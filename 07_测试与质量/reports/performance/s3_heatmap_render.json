@@ -1,0 +1,127 @@
+{
+  "scenario": "NF-001 ② 竞品热力图渲染耗时（F-001 竞品热力图）",
+  "sla_seconds": 3,
+  "criterion": "NF-001 ② 热力图渲染 < 3s（判据 A：端到端首屏可见，max_ms < 3000）",
+  "requests": 5,
+  "errors": 0,
+  "error_rate": 0,
+  "min_ms": 301.8,
+  "mean_ms": 356.1,
+  "p50_ms": 326.7,
+  "p95_ms": 432.7,
+  "max_ms": 432.7,
+  "analysis_radius_m": 1000,
+  "hit_grid_cells": 31,
+  "covered_stores": 35,
+  "measured_at": "2026-12-21T06:03:51.779Z",
+  "data_source": "FIXTURE",
+  "synthetic_notice": "SYNTHETIC DATA —— 竞品点集来自 06_数据工程/data/fixtures/competitors.csv（固定种子合成，data_source=FIXTURE），强度数值不代表真实客流竞争强度，不可作为真实经营结论",
+  "environment": "本地单机开发栈（前端 Vite dev server + 后端 QA 专用实例，本机 127.0.0.1 直连）",
+  "topology_note": "本地开发栈 · 非生产拓扑 · 仅作 Sprint 2 收口基线",
+  "acceptance_note": "合同性能验收（≤3s）须在交付环境复跑；本地数字不作验收结论",
+  "backend_url": "http://127.0.0.1:18081",
+  "frontend_url": "http://127.0.0.1:5174",
+  "criterion_a_first_screen_visible": {
+    "definition": "页面导航开始 → canvas 完成首次绘制且热力格可见（DOM「命中网格 ≥ 1」+ canvas 存在整块纯色 ≥100px）；双帧 requestAnimationFrame 确认后取数",
+    "samples": [
+      432.7,
+      322.5,
+      301.8,
+      326.7,
+      396.8
+    ]
+  },
+  "criterion_b_internal_render": {
+    "definition": "竞品 CSV 响应完成（Resource Timing responseEnd）→ 热力计算 → draw() 结束（双帧确认时刻）",
+    "samples": [
+      136.7,
+      124.6,
+      137,
+      146.1,
+      208.1
+    ],
+    "min_ms": 124.6,
+    "mean_ms": 150.5,
+    "p50_ms": 137,
+    "p95_ms": 208.1,
+    "max_ms": 208.1
+  },
+  "percentile_method": "index = min(n-1, max(0, round(p/100*n)-1))（与 performance/test_performance_sla.py 同口径）；n=5 时 p95 = max",
+  "samples_detail": [
+    {
+      "sample_index": 1,
+      "first_paint_ms": 317.3,
+      "heatmap_visible_ms": 405.1,
+      "confirmed_ms": 432.7,
+      "csv_response_end_ms": 296,
+      "internal_render_ms": 136.7,
+      "hit_grid_cells": 31,
+      "covered_stores": 35,
+      "max_intensity": 0.57,
+      "radius_m": 1000,
+      "solid_color_blocks": 49,
+      "canvas_pixels": 1073296
+    },
+    {
+      "sample_index": 2,
+      "first_paint_ms": 213.8,
+      "heatmap_visible_ms": 287.8,
+      "confirmed_ms": 322.5,
+      "csv_response_end_ms": 197.9,
+      "internal_render_ms": 124.6,
+      "hit_grid_cells": 31,
+      "covered_stores": 35,
+      "max_intensity": 0.57,
+      "radius_m": 1000,
+      "solid_color_blocks": 49,
+      "canvas_pixels": 1073296
+    },
+    {
+      "sample_index": 3,
+      "first_paint_ms": 187.6,
+      "heatmap_visible_ms": 265.6,
+      "confirmed_ms": 301.8,
+      "csv_response_end_ms": 164.8,
+      "internal_render_ms": 137,
+      "hit_grid_cells": 31,
+      "covered_stores": 35,
+      "max_intensity": 0.57,
+      "radius_m": 1000,
+      "solid_color_blocks": 49,
+      "canvas_pixels": 1073296
+    },
+    {
+      "sample_index": 4,
+      "first_paint_ms": 198.5,
+      "heatmap_visible_ms": 284.9,
+      "confirmed_ms": 326.7,
+      "csv_response_end_ms": 180.6,
+      "internal_render_ms": 146.1,
+      "hit_grid_cells": 31,
+      "covered_stores": 35,
+      "max_intensity": 0.57,
+      "radius_m": 1000,
+      "solid_color_blocks": 49,
+      "canvas_pixels": 1073296
+    },
+    {
+      "sample_index": 5,
+      "first_paint_ms": 225.7,
+      "heatmap_visible_ms": 352.7,
+      "confirmed_ms": 396.8,
+      "csv_response_end_ms": 188.7,
+      "internal_render_ms": 208.1,
+      "hit_grid_cells": 31,
+      "covered_stores": 35,
+      "max_intensity": 0.57,
+      "radius_m": 1000,
+      "solid_color_blocks": 49,
+      "canvas_pixels": 1073296
+    }
+  ],
+  "notes": [
+    "每次采样均为一次全新页面导航，performance.now() 原点即该次导航起点",
+    "第 2~5 次采样的静态资源（JS/CSS）走浏览器 HTTP 缓存，首屏加载因此更快；热力图本身的 CSV 取数由组件以 cache:no-cache 发起，每次都重新拉取",
+    "热力图在评估页无条件渲染，不依赖评估结果；本测量不触发评估接口"
+  ]
+}

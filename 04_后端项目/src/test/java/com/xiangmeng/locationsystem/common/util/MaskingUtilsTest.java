@@ -67,4 +67,44 @@ class MaskingUtilsTest {
         assertThat(masked).doesNotContain("4001234567");
         assertThat(MaskingUtils.maskText(null)).isNull();
     }
+
+    @Test
+    @DisplayName("账号脱敏：null / 空串 / 纯空白安全返回 null，不抛异常")
+    void maskAccount_handlesNullAndBlank() {
+        assertThat(MaskingUtils.maskAccount(null)).isNull();
+        assertThat(MaskingUtils.maskAccount("")).isNull();
+        assertThat(MaskingUtils.maskAccount("   ")).isNull();
+    }
+
+    @Test
+    @DisplayName("账号脱敏：11 位手机号走手机号规则")
+    void maskAccount_masksMobileAccount() {
+        assertThat(MaskingUtils.maskAccount("13812345678")).isEqualTo("138****5678");
+        assertThat(MaskingUtils.maskAccount("13812345678")).doesNotContain("12345678");
+    }
+
+    @Test
+    @DisplayName("账号脱敏：普通账号保留首尾各 1 位，中间固定打码")
+    void maskAccount_masksNormalAccount() {
+        assertThat(MaskingUtils.maskAccount("admin")).isEqualTo("a***n");
+        assertThat(MaskingUtils.maskAccount("viewer")).isEqualTo("v***r");
+        assertThat(MaskingUtils.maskAccount("abcdefgh")).isEqualTo("a***h");
+    }
+
+    @Test
+    @DisplayName("账号脱敏：不足 4 位的短串整体打码，不保留任何字符")
+    void maskAccount_masksShortAccount() {
+        assertThat(MaskingUtils.maskAccount("a")).isEqualTo("***");
+        assertThat(MaskingUtils.maskAccount("ab")).isEqualTo("***");
+        assertThat(MaskingUtils.maskAccount("abc")).isEqualTo("***");
+    }
+
+    @Test
+    @DisplayName("账号脱敏：已含掩码字符的输入视为已脱敏，原样返回（幂等）")
+    void maskAccount_keepsAlreadyMaskedInput() {
+        assertThat(MaskingUtils.maskAccount("138****5678")).isEqualTo("138****5678");
+        assertThat(MaskingUtils.maskAccount("a***n")).isEqualTo("a***n");
+        assertThat(MaskingUtils.maskAccount(MaskingUtils.maskAccount("admin"))).isEqualTo("a***n");
+        assertThat(MaskingUtils.maskAccount(MaskingUtils.maskAccount("13812345678"))).isEqualTo("138****5678");
+    }
 }

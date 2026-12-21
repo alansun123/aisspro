@@ -2,6 +2,7 @@ package com.xiangmeng.locationsystem.security;
 
 import com.xiangmeng.locationsystem.common.exception.BusinessException;
 import com.xiangmeng.locationsystem.common.exception.ErrorCode;
+import com.xiangmeng.locationsystem.common.util.MaskingUtils;
 import com.xiangmeng.locationsystem.config.AuthProperties;
 import java.util.List;
 import java.util.Map;
@@ -61,12 +62,12 @@ public class AuthService {
         AuthProperties.AuthUser user = username == null ? null : users.get(username);
         if (user == null || rawPassword == null || rawPassword.isEmpty()
                 || !passwordEncoder.matches(rawPassword, user.passwordHash())) {
-            log.warn("登录失败: username={}", username);
+            log.warn("登录失败: username={}", MaskingUtils.maskAccount(username));
             throw new BusinessException(ErrorCode.UNAUTHORIZED, "用户名或密码错误");
         }
         List<String> roles = List.of(user.role());
         String token = jwtService.generateToken(user.username(), roles);
-        log.info("登录成功: username={} roles={}", user.username(), roles);
+        log.info("登录成功: username={} roles={}", MaskingUtils.maskAccount(user.username()), roles);
         return new LoginResult(token, "Bearer", jwtService.getExpireSeconds(), user.username(), roles);
     }
 

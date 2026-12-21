@@ -79,8 +79,12 @@ export function buildCompareRows(plans: ISavedPlan[]): ICompareRow[] {
   })
 }
 
-/** CSV 单元格转义：统一加引号，内部引号翻倍 */
-function escapeCsv(value: string): string {
+/**
+ * CSV 单元格转义：统一加引号，内部引号翻倍
+ *
+ * 导出为同目录其它模块复用（US-001 评分明细导出），行为不变。
+ */
+export function escapeCsvField(value: string): string {
   return `"${value.replace(/"/g, '""')}"`
 }
 
@@ -94,7 +98,7 @@ export function buildCompareCsv(rows: ICompareRow[]): string {
     ...DIMENSION_CODES.map((code) => `${DIMENSION_LABELS[code]}分`),
     ...DIMENSION_CODES.map((code) => `${DIMENSION_LABELS[code]}权重(%)`),
   ]
-  const lines = [header.map(escapeCsv).join(',')]
+  const lines = [header.map(escapeCsvField).join(',')]
   rows.forEach((row) => {
     const cells = [
       row.name,
@@ -104,7 +108,7 @@ export function buildCompareCsv(rows: ICompareRow[]): string {
       ...DIMENSION_CODES.map((code) => (row.scores[code] === null ? '' : String(row.scores[code]))),
       ...DIMENSION_CODES.map((code) => (row.weights[code] === null ? '' : String(row.weights[code]))),
     ]
-    lines.push(cells.map(escapeCsv).join(','))
+    lines.push(cells.map(escapeCsvField).join(','))
   })
   return lines.join('\r\n')
 }

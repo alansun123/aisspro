@@ -1,9 +1,9 @@
 {
   "acceptance_case_coverage": {
-    "paths_total": 22,
-    "paths_fully_covered": 22,
-    "cases_total": 89,
-    "cases_covered": 89,
+    "paths_total": 24,
+    "paths_fully_covered": 24,
+    "cases_total": 96,
+    "cases_covered": 96,
     "rate": 1.0,
     "detail": [
       {
@@ -159,6 +159,20 @@
         "total": 2,
         "covered": 2,
         "missing": []
+      },
+      {
+        "id": "AC-23",
+        "desc": "F-003 权重向导收尾（US-003）：原始权重总和显示、原始总和 ≠ 100 不拦截且归一化后为 1.0、智能推荐按业态填值并带合成数据标注、均分 5 维各 20",
+        "total": 4,
+        "covered": 4,
+        "missing": []
+      },
+      {
+        "id": "AC-24",
+        "desc": "F-002 多点位对比收尾（US-024 / US-005）：5 点位同屏、CSV 导出表头与行数、选超过 5 个被拒",
+        "total": 3,
+        "covered": 3,
+        "missing": []
       }
     ]
   },
@@ -311,11 +325,11 @@
     ]
   },
   "execution_summary": {
-    "passed": 263,
+    "passed": 265,
     "skipped": 4,
     "xfailed": 3,
     "failed": 0,
     "error": 0,
-    "total": 270
+    "total": 272
   }
 }

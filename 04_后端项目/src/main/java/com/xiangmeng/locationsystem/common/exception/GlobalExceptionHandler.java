@@ -18,6 +18,8 @@ import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.servlet.NoHandlerFoundException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 /**
  * 全局异常处理器。
@@ -172,6 +174,35 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(ErrorCode.FORBIDDEN.getHttpStatus())
                 .body(ApiResponse.error(ErrorCode.FORBIDDEN.getCode(),
                         ErrorCode.FORBIDDEN.getMessage(), null));
+    }
+
+    /**
+     * 未定义的请求路径（没有任何 handler 命中该路径）。
+     *
+     * <p>Spring Boot 3.x 默认开启静态资源映射，未匹配路径由资源处理器抛出
+     * {@link NoResourceFoundException}（若关闭资源映射则抛 {@link NoHandlerFoundException}）。
+     * 该异常原先落到兜底的 {@link Exception} 分支，被误报为 <b>HTTP 500 / code 1000</b>，
+     * 把「客户端打错 URL」伪装成「服务端挂了」，污染告警与日志。
+     *
+     * <p>此处显式映射到 4xxx 段唯一的 {@link ErrorCode#INVALID_PARAMETER}（4001 / HTTP 400）：
+     * <ul>
+     *   <li><b>不新增错误码</b>（{@code ErrorCode} 枚举取值集合不变）；</li>
+     *   <li><b>不改统一响应体结构</b>（仍为 code / message / data / pagination / details / timestamp）；</li>
+     *   <li>不动三个冻结接口的既有行为。</li>
+     * </ul>
+     *
+     * <p>语义上「未定义路由」更贴近 404 + 专用码，但冻结错误码集合中没有 404 段，
+     * 新增即属契约变更，须产品负责人批准，故本轮按 4001 / 400 实施。
+     *
+     * @param ex 路径未命中异常
+     * @return 统一响应体（4001 / HTTP 400）
+     */
+    @ExceptionHandler({NoResourceFoundException.class, NoHandlerFoundException.class})
+    public ResponseEntity<ApiResponse<Void>> handleNoHandlerFound(Exception ex) {
+        log.warn("请求路径未定义: {}", ex.getMessage());
+        return ResponseEntity.status(ErrorCode.INVALID_PARAMETER.getHttpStatus())
+                .body(ApiResponse.error(ErrorCode.INVALID_PARAMETER.getCode(),
+                        ErrorCode.INVALID_PARAMETER.getMessage(), "未定义的请求路径"));
     }
 
     /**

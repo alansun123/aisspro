@@ -1,7 +1,10 @@
 # =============================================================================
 # AISSPRO CI 流水线（切片 V6 · A6 DevOps 维护）
 #
-# 阶段顺序：Lint → 单元测试 → 集成测试 → 构建镜像
+# 阶段顺序：Lint → 单元测试 → 集成测试 → 构建镜像 → 镜像审计 → 合并门禁（Merge Gate）
+#
+# 合并门禁（Merge Gate）是 main 分支保护 required_status_checks 的第 6 项，
+# 由本工作流内的第 6 个 job 产出（2026-12-21 Chief 裁决；原因见该 job 上方注释）。
 #
 # 触发条件：
 #   - push 到 develop / main
@@ -620,3 +623,52 @@ jobs:
             fi
           done
           echo "镜像密钥扫描通过"
+
+  # =======================================================================
+  # 阶段 6：Merge Gate —— 平台侧强制的合并门禁（第 6 项必过检查）
+  # =======================================================================
+  #
+  # 为什么放在本工作流内、而不是独立的 merge-gate.yml（2026-12-21 Chief 裁决）：
+  #   原独立工作流用 `workflow_run` 触发，而 `workflow_run` 事件的 GITHUB_SHA
+  #   恒等于**默认分支（main）的 HEAD**，其 check-run 因此挂在 main 的 SHA 上，
+  #   **不会挂到 PR 的 head SHA**。而 main 的 required_status_checks 按 context 名
+  #   在 PR 的 head 上查找同名 check —— 于是「Merge Gate」这一项**永远匹配不到**，
+  #   PR 被永久卡在 mergeStateStatus=BLOCKED，且 `--admin` 也绕不过
+  #   （enforce_admins=true 时管理员同样必须满足状态检查）。
+  #   该缺陷在 PR #8 之前从未暴露：Merge Gate 于 12-13 才进入 contexts，
+  #   而 12-13 ~ 12-21 之间没有任何 PR 被合并过。
+  #
+  # 改为本工作流的第 6 个 job 后，pull_request 事件下 check-run 正确挂在
+  # PR head 上，required check 可以被满足。判定逻辑与
+  # 08_基础设施/scripts/pr-merge-gate.sh 同源（后者更严格：还要求同一 head 上
+  # push run 的同名检查也全部 pass，由 Chief 在合并前本地复跑）。
+  merge-gate:
+    name: Merge Gate
+    # 必须是 always()：任一上游 job 失败/跳过/取消时本 job 仍要运行并判红。
+    # 若沿用默认的隐含 success() 语义，上游被 skip 时本 job 也会 skip，
+    # 而 **skip 的 required status check 不算 success** —— 又会永久阻塞合并。
+    if: ${{ always() }}
+    needs: [lint, unit-test, integration-test, build-images, image-audit]
+    runs-on: ubuntu-latest
+    steps:
+      - name: 判定五项必过检查
+        env:
+          NEEDS_JSON: ${{ toJSON(needs) }}
+        run: |
+          set -euo pipefail
+          echo "上游 job 结论："
+          echo "$NEEDS_JSON"
+          rc=0
+          for job in lint unit-test integration-test build-images image-audit; do
+            result=$(printf '%s' "$NEEDS_JSON" | python3 -c \
+              'import json,sys; print(json.load(sys.stdin).get(sys.argv[1], {}).get("result", ""))' "$job")
+            echo "  $job -> ${result:-<无结论>}"
+            if [ "$result" != "success" ]; then
+              rc=1
+            fi
+          done
+          if [ "$rc" -ne 0 ]; then
+            echo "::error::合并门禁未通过：五项必过检查未全部 success"
+            exit 1
+          fi
+          echo "合并门禁通过：五项必过检查全部 success"

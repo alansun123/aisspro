@@ -54,15 +54,43 @@
         <div class="card-block evaluate-view__block">
           <div class="section-title">
             <span>候选点位评分</span>
-            <span class="section-title__hint">
-              {{
-                store.hasResult
-                  ? `共 ${store.candidates.length} 个候选 · 模型 ${store.result?.model_version}`
-                  : '尚未评估'
-              }}
-            </span>
+            <div class="evaluate-view__score-actions">
+              <span class="section-title__hint">
+                {{
+                  store.hasResult
+                    ? `共 ${store.candidates.length} 个候选 · 模型 ${store.result?.model_version}`
+                    : '尚未评估'
+                }}
+              </span>
+              <!--
+                US-001 AC4：导出评分明细（总分 + 5 个维度分 + 各维度权重）。
+                数据取自前端内存中的最近一次评估结果，零契约变更；
+                导出内容与界面提示都标注 data_source，合成数据不可当真值。
+              -->
+              <el-button
+                size="small"
+                plain
+                title="导出评分明细：总分 + 5 个维度分 + 各维度权重，并标注数据来源"
+                @click="exportScoreDetails"
+              >
+                导出评分明细
+              </el-button>
+            </div>
           </div>
           <CandidateTable :candidates="store.candidates" @select="onSelect" @save="openSaveDialog" />
+        </div>
+
+        <!--
+          F-001 竞品热力图（合成数据版）
+          竞品点集来自 `public/data/competitors.csv`（构建期由 `06_数据工程/data/fixtures/competitors.csv`
+          复制，产物不入库），全部为 SYNTHETIC DATA / data_source=FIXTURE，界面已显著标注。
+        -->
+        <div class="card-block evaluate-view__block">
+          <div class="section-title">
+            <span>竞品热力图</span>
+            <span class="section-title__hint">合成数据（SYNTHETIC DATA）· 仅供功能验证</span>
+          </div>
+          <CompetitorHeatmap :center="center" :initial-radius-m="store.criteria.radius_m" />
         </div>
 
         <el-row :gutter="12">
@@ -143,12 +171,14 @@ import PageHeader from '@/components/common/PageHeader.vue'
 import CriteriaForm from '@/components/location/CriteriaForm.vue'
 import LocationMap from '@/components/location/LocationMap.vue'
 import CandidateTable from '@/components/location/CandidateTable.vue'
+import CompetitorHeatmap from '@/components/location/CompetitorHeatmap.vue'
 import ScoreRadarChart from '@/components/location/ScoreRadarChart.vue'
 import ContributionBarChart from '@/components/location/ContributionBarChart.vue'
 import { useEvaluationStore } from '@/stores/evaluation'
 import { usePlansStore } from '@/stores/plans'
 import type { ILocalPlanMeta } from '@/utils/local-plans'
 import { buildSavePlanPayload } from '@/utils/contract-payloads'
+import { buildEvalFileName, buildEvalScoreCsv, downloadCsvFile } from '@/utils/eval-export'
 import type { ILocation, ILocationCriteria, ISavePlanRequest } from '@/types/location'
 
 const store = useEvaluationStore()
@@ -208,6 +238,24 @@ function openSaveDialog(candidate: ILocation): void {
   saveDialogVisible.value = true
 }
 
+/**
+ * 导出评分明细（US-001 AC4：取得评分明细）
+ *
+ * - 数据源：前端内存中的最近一次评估结果（`store.candidates`），**零契约变更**；
+ * - 内容：总分 + 5 个维度分 + 各维度权重，并逐行标注 `data_source`（合成数据不可当真值）；
+ * - 无评估结果时**拒绝导出**并提示，不生成空文件。
+ */
+function exportScoreDetails(): void {
+  const { candidates } = store
+  const csv = buildEvalScoreCsv(candidates)
+  if (!csv) {
+    ElMessage.warning('请先完成评估，再导出评分明细')
+    return
+  }
+  downloadCsvFile(buildEvalFileName(), csv)
+  ElMessage.success(`已导出 ${candidates.length} 个候选点位的评分明细（CSV，含数据来源标注）`)
+}
+
 async function confirmSave(): Promise<void> {
   const target = saveTarget.value
   if (!target) return
@@ -254,6 +302,12 @@ async function confirmSave(): Promise<void> {
 
 .evaluate-view__block {
   margin-bottom: 12px;
+}
+
+.evaluate-view__score-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 /**

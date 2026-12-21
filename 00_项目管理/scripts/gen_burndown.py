@@ -29,20 +29,21 @@ OUT_DIR = Path(__file__).resolve().parents[1]
 
 # ---------------------------------------------------------------- 口径与数据
 SPRINT_START = dt.date(2026, 12, 5)
-SPRINT_END = dt.date(2026, 12, 14)
-TODAY = dt.date(2026, 12, 13)
+SPRINT_END = dt.date(2026, 12, 21)
+TODAY = dt.date(2026, 12, 21)
 
-# 迭代内的全部日期（12-05 ~ 12-14），供各序列按实际观测填点
-D12 = [dt.date(2026, 12, d) for d in range(5, 15)]
+# 迭代内的全部日期（12-05 ~ 12-21），供各序列按实际观测填点
+D12 = [dt.date(2026, 12, d) for d in range(5, 22)]
 
 SERIES = {
     "A": {
         "name": "A 评审未闭环",
         "unit": "项",
         "total": 9,
-        "points": [(d, 9) for d in D12[:8]] + [(dt.date(2026, 12, 13), 8)],
+        "points": [(d, 9) for d in D12[:8]] + [(dt.date(2026, 12, 13), 8)] + [(d, 8) for d in D12[9:]],
         "note": [
             "12-13：#2 AI 独立部署已落地（aisspro-ai-service-1 Up 5 天 healthy）→ 9 → 8",
+            "12-21：D8 账号脱敏落地并实测，#13 其余脱敏类别未逐一验收 → 仍 8",
             "余 8：#1/#3/#11/#12 未开始；#4/#13/#14/#15 待验收待补",
         ],
     },
@@ -51,7 +52,7 @@ SERIES = {
         "unit": "个",
         "total": 5,
         "points": [(dt.date(2026, 12, 5), 5), (dt.date(2026, 12, 6), 2)]
-        + [(d, 0) for d in D12[2:9]],
+        + [(d, 0) for d in D12[2:]],
         "note": [
             "12-07：D-006 与 D-008 双双闭环 → 2 → 0",
             "口径 = D-001~D-008 全关闭且各有回归用例",
@@ -62,10 +63,11 @@ SERIES = {
         "unit": "条",
         "total": 157,
         "points": [(dt.date(2026, 12, 5), 157), (dt.date(2026, 12, 6), 4)]
-        + [(d, 4) for d in D12[2:9]],
+        + [(d, 4) for d in D12[2:16]] + [(dt.date(2026, 12, 21), 7)],
         "note": [
             "QA 隔离实例口径 157 → 4；12-07 全量复测同为 4 skipped",
-            "12-07 起未再重测；团队栈另有 148 条曾因缺账号，非服务未就绪",
+            "12-21 全量复测 7 skipped：审计日志 3 + AI 降级 2 + 限流 2",
+            "7 条均为「环境前置未满足」，属覆盖面扩大所致，非质量退步（待复跑）",
         ],
     },
     "D": {
@@ -73,24 +75,30 @@ SERIES = {
         "unit": "项",
         "total": 3,
         "points": [(dt.date(2026, 12, 5), 3), (dt.date(2026, 12, 6), 0)]
-        + [(d, 0) for d in D12[2:8]]
-        + [(dt.date(2026, 12, 13), 1)],
+        + [(d, 0) for d in D12[2:9]] + [(d, 1) for d in D12[9:16]] + [(dt.date(2026, 12, 21), 0)],
         "note": [
             "12-06：CI 五项同跑全绿 + PR #1~#6 合并 → 3 → 0",
-            "12-13 回退为 1：main 欠 16 个提交，GitHub 无 PR#7（不得直推 main）",
+            "12-13 曾回退为 1（main 欠 16 个提交、GitHub 无 PR#7）",
+            "12-13 晚间 PR #7 经门禁脚本全绿后合并，main = 5beff9c → 归零",
+            "同期 main 存量明文口令 33 行 → 0 行",
+            "Merge Gate 已加入 required_status_checks.contexts",
+            "12-14 ~ 12-20：main 未推进 → 1；12-21 PR #8 合并 → 归零",
         ],
     },
     "S": {
         "name": "S 承诺故事点剩余",
         "unit": "点",
         "total": 11,
-        "points": [(d, 11) for d in D12[3:8]] + [(dt.date(2026, 12, 13), 3)],
+        "points": [(d, 11) for d in D12[3:8]] + [(dt.date(2026, 12, 13), 2)]
+        + [(d, 2) for d in D12[9:16]] + [(dt.date(2026, 12, 21), 0)],
         "note": [
             "分母 = Sprint 2 承诺 11 点",
             "US-001 1 + US-003 3 + US-005 5 + NF-001 2",
             "12-08 ~ 12-12：连续 5 天零消减",
             "12-13：US-003（3 点）+ US-005（5 点）落地 → 11 → 3 点",
-            "剩余：US-001 1 点（评分可导出）+ NF-001 2 点",
+            "12-13 晚：US-001（1 点，评分可导出）落地 → 3 → 2 点",
+            "12-14 ~ 12-20：连续 7 天零消减（仅剩 NF-001 2 点，无人派工）",
+            "12-21：NF-001 三条验收落定 → 2 → 0 点，Sprint 2 收口",
         ],
     },
 }
@@ -300,16 +308,24 @@ def render_main() -> str:
     rate = (pts[0][1] - pts[-1][1]) / max(1, (pts[-1][0] - pts[0][0]).days)
 
     # 末日前连续零消减天数 + 最后一天的单日消减（供页脚如实描述，不写死）
-    v0 = pts[0][1]
-    zero_days = 0
-    for _d, v in reversed(pts[:-1]):
-        if v == v0:
-            zero_days += 1
-        else:
-            break
+    #
+    # 口径修正（12-21）：原实现拿「值是否等于序列起始值」判定零消减，
+    # 这只在「全程只消减一次」时成立。12-13 之后序列已多次消减
+    # （11 → 2 → 0），该写法会把末日前真实的连续平段误判为 0 天。
+    #
+    # 正确口径：「末日前那一段连续平段有多长」—— 平段 = 末日前最后一个没有发生
+    # 消减的连续日期段。段起点 = 末日前最后一次值变化的下一天；若末日前整段都没
+    # 变过（例如 12-13 那轮：值从 12-08 一直保持到 12-12），平段延伸到序列起点。
+    # 平段点数即天数（每天一个观测点）。
+    last_change = None
+    for i in range(1, len(pts) - 1):  # 只看「末日前」的区间
+        if pts[i][1] != pts[i - 1][1]:
+            last_change = i
+    start = 0 if last_change is None else last_change + 1
+    zero_days = len(pts) - 1 - start
     last_drop = pts[-2][1] - pts[-1][1]
     footer = (
-        f"已消减 {done:g} / {total:g} 点　·　当前速率 {rate:g} 点/天　·　"
+        f"已消减 {done:g} / {total:g} 点　·　当前速率 {rate:.2f} 点/天　·　"
         f"末日前 {zero_days} 天零消减，末日单日消减 {last_drop:g} 点　·　A/B/C/D 单位不同，单独成图"
     )
     fw = text_width(footer, 12)
@@ -321,8 +337,8 @@ def render_main() -> str:
     return f"""<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" font-family="{FONT}">
 <rect width="{W}" height="{H}" fill="{C_BG}"/>
 <text x="24" y="36" font-size="19" font-weight="700" fill="{C_TEXT}">Sprint 1–2 燃尽图 — 承诺故事点剩余</text>
-<text x="24" y="58" font-size="12.5" fill="{C_MUTED}">迭代 2026-12-05 ~ 2026-12-14（10 天）｜口径 = S 承诺故事点剩余（单位：点），分母 = Sprint 2 承诺 11 点</text>
-<text x="24" y="78" font-size="12.5" fill="{C_MUTED}">故事点基线已可用（01_合同与需求/06_用户故事.docx v1.2 · 功能小计 58 点）；判定权归 Chief，只认仓库文件与实际运行结果</text>
+<text x="24" y="58" font-size="12.5" fill="{C_MUTED}">迭代 2026-12-05 ~ 2026-12-21（17 天）｜口径 = S 承诺故事点剩余（单位：点），分母 = Sprint 2 承诺 11 点</text>
+<text x="24" y="78" font-size="12.5" fill="{C_MUTED}">故事点基线已可用（01_合同与需求/06_用户故事.docx v1.5 · 功能小计 44 点）；判定权归 Chief，只认仓库文件与实际运行结果</text>
 {legend(24, 100)}
 {c.frame()}
 {c.today_marker()}
