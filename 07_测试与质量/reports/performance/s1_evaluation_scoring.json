@@ -1,0 +1,41 @@
+{
+  "scenario": "S1 单次选址评估 · 评分计算耗时（NF-001 第一条验收）",
+  "sla_seconds": 1.0,
+  "criterion": "max_ms < 1000 且 ai_degraded=false 且采样 ≥ 30",
+  "requests": 35,
+  "errors": 0,
+  "error_rate": 0.0,
+  "min_ms": 34.3,
+  "mean_ms": 63.0,
+  "p50_ms": 65.1,
+  "p95_ms": 67.6,
+  "p99_ms": 69.9,
+  "max_ms": 69.9,
+  "ai_degraded": false,
+  "ai_degraded_evidence": {
+    "ai_health": {
+      "status": "healthy",
+      "service": "aisspro-ai-scoring",
+      "model_version": "xgb-loc-v1",
+      "model_loaded": true,
+      "training_data_source": "SYNTHETIC",
+      "time": "2026-12-21T05:40:38Z"
+    },
+    "backend_health_http": 200,
+    "backend_degrade_policy": "AI 不可用时抛 5002 中断流程，绝不返回未经 AI 评分的假分数（LocationEvaluationService / AiScoringClient）",
+    "degrade_log_lines_in_window": 0,
+    "all_requests_http_200": true
+  },
+  "candidates_per_request_min": 20,
+  "candidates_per_request_max": 20,
+  "data_source": "FIXTURE",
+  "synthetic_notice": "SYNTHETIC DATA —— 竞品与 POI 均为固定种子合成数据（data_source=FIXTURE），不代表真实经营结论",
+  "environment": "本地单节点开发栈（Docker Compose，本机 127.0.0.1 直连）",
+  "topology_note": "本地开发栈 · 非生产拓扑 · 仅作 Sprint 2 收口基线",
+  "acceptance_note": "合同性能验收须在交付环境复跑；本地数字不作验收结论",
+  "backend_url": "http://127.0.0.1:18081",
+  "backend_db": "aisspro_qa_api",
+  "backend_image": "aisspro/backend:0.1.0（重建，含 D8 账号脱敏）",
+  "ai_service_url": "http://ai-service:8000（容器内解析，compose 服务别名）",
+  "measured_at": "2026-12-21T13:40:48.192891+08:00"
+}
